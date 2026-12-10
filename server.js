@@ -78,6 +78,7 @@ function defaultChatState() {
     customUsers: [],
     userRoles: {},
     deletedUserIds: [],
+    reports: [],
     updatedAt: Date.now()
   };
 }
@@ -204,16 +205,61 @@ app.post('/api/react', (req, res) => {
 });
 
 app.post('/api/create-room', (req, res) => {
-  const { room } = req.body || {};
+  const { room, userId } = req.body || {};
+  if (userId !== 'u1') return res.status(403).json({ ok: false, error: 'Faqat Founder guruh ocha oladi' });
   if (!room || !room.id || !room.name) return res.status(400).json({ ok: false });
   const state = readState();
   if (!Array.isArray(state.rooms)) state.rooms = [];
   if (!state.rooms.some(r => r.id === room.id)) {
-    state.rooms.push(room);
+    const cleanRoom = {
+      ...room,
+      isPrivate: !!room.isPrivate,
+      members: room.isPrivate ? Array.from(new Set(['u1', ...(Array.isArray(room.members) ? room.members : [])])) : []
+    };
+    state.rooms.push(cleanRoom);
     if (!state.roomMessages) state.roomMessages = {};
-    if (!state.roomMessages[room.id]) state.roomMessages[room.id] = [];
+    if (!state.roomMessages[cleanRoom.id]) state.roomMessages[cleanRoom.id] = [];
     writeState(state);
-    broadcastEvent({ type: 'room-created', room });
+    broadcastEvent({ type: 'room-created', room: cleanRoom });
+  }
+  res.json({ ok: true });
+});
+
+app.post('/api/update-room-members', (req, res) => {
+  const { roomId, isPrivate, members, userId } = req.body || {};
+  if (userId !== 'u1') return res.status(403).json({ ok: false, error: 'Faqat Founder guruh a’zolarini boshqaradi' });
+  const state = readState();
+  const room = (state.rooms || []).find(r => r.id === roomId);
+  if (!room) return res.status(404).json({ ok: false });
+  room.isPrivate = !!isPrivate;
+  room.members = room.isPrivate ? Array.from(new Set(['u1', ...(Array.isArray(members) ? members : [])])) : [];
+  writeState(state);
+  broadcastEvent({ type: 'room-updated', room });
+  res.json({ ok: true, room });
+});
+
+app.post('/api/report', (req, res) => {
+  const { report } = req.body || {};
+  if (!report || !report.id || !report.reason) return res.status(400).json({ ok: false });
+  const state = readState();
+  if (!Array.isArray(state.reports)) state.reports = [];
+  state.reports.unshift(report);
+  if (state.reports.length > 150) state.reports = state.reports.slice(0, 150);
+  writeState(state);
+  broadcastEvent({ type: 'new-report', report });
+  res.json({ ok: true });
+});
+
+app.post('/api/report-resolve', (req, res) => {
+  const { reportId, userId } = req.body || {};
+  const state = readState();
+  if (!isUserAdmin(state, userId)) return res.status(403).json({ ok: false });
+  if (!Array.isArray(state.reports)) state.reports = [];
+  const rep = state.reports.find(r => r.id === reportId);
+  if (rep) {
+    rep.status = 'resolved';
+    writeState(state);
+    broadcastEvent({ type: 'report-resolved', reportId });
   }
   res.json({ ok: true });
 });
@@ -238,8 +284,7 @@ app.post('/api/delete-msg', (req, res) => {
 
 app.post('/api/clear-room', (req, res) => {
   const { targetType, targetKey, userId } = req.body || {};
-  const stClr = readState();
-  if (!isUserAdmin(stClr, userId)) return res.status(403).json({ ok: false, error: 'Faqat Admin xonani tozalashi mumkin' });
+  if (userId !== 'u1') return res.status(403).json({ ok: false, error: 'Faqat Founder xonani tozalashi mumkin' });
   if (!targetType || !targetKey) return res.status(400).json({ ok: false });
   const state = readState();
   if (targetType === 'room' && state.roomMessages) {
@@ -319,18 +364,24 @@ app.post('/api/users-manage', (req, res) => {
   if (!Array.isArray(state.customUsers)) state.customUsers = [];
   if (!state.userRoles) state.userRoles = {};
 
+  const isFounder = requesterId === 'u1';
   if (action === 'create' && user && user.id && user.login && user.password) {
-    if (!state.customUsers.some(u => u.id === user.id || u.login.toLowerCase() === user.login.toLowerCase())) {
-      state.customUsers.push(user);
-      if (user.role === 'admin') state.userRoles[user.id] = 'admin';
+    const cleanUser = { ...user, role: (isFounder && user.role === 'admin') ? 'admin' : 'student' };
+    if (!state.customUsers.some(u => u.id === cleanUser.id || u.login.toLowerCase() === cleanUser.login.toLowerCase())) {
+      state.customUsers.push(cleanUser);
+      if (cleanUser.role === 'admin') state.userRoles[cleanUser.id] = 'admin';
     }
   } else if (action === 'toggle-role' && targetUserId && targetUserId !== 'u1') {
+    if (!isFounder) return res.status(403).json({ ok: false, error: 'Faqat Founder Admin qila oladi' });
     const cu = state.customUsers.find(u => u.id === targetUserId);
     const curRole = state.userRoles[targetUserId] || (cu ? cu.role : 'student');
     const nextRole = curRole === 'admin' ? 'student' : 'admin';
     state.userRoles[targetUserId] = nextRole;
     if (cu) cu.role = nextRole;
   } else if (action === 'delete' && targetUserId && targetUserId !== 'u1') {
+    if (!isFounder && isUserAdmin(state, targetUserId)) {
+      return res.status(403).json({ ok: false, error: 'Admin boshqa Adminni o‘chira olmaydi' });
+    }
     state.customUsers = state.customUsers.filter(u => u.id !== targetUserId);
     delete state.userRoles[targetUserId];
     if (!Array.isArray(state.deletedUserIds)) state.deletedUserIds = [];
@@ -375,8 +426,7 @@ app.post('/api/ai-log', (req, res) => {
 
 app.post('/api/wipe-all', (req, res) => {
   const { userId } = req.body || {};
-  const stWipe = readState();
-  if (!isUserAdmin(stWipe, userId)) return res.status(403).json({ ok: false, error: 'Faqat Admin barcha chatlarni tozalashi mumkin' });
+  if (userId !== 'u1') return res.status(403).json({ ok: false, error: 'Faqat Founder barcha chatlarni tozalashi mumkin' });
   const fresh = defaultChatState();
   fresh.roomMessages.umumiy = [];
   writeState(fresh);
