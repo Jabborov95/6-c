@@ -32,6 +32,17 @@ function getOnlineIds() {
   return ids;
 }
 
+function isUserAdmin(state, uid) {
+  if (!uid) return false;
+  if (uid === 'u1') return true;
+  if (state && state.userRoles && state.userRoles[uid] === 'admin') return true;
+  if (state && Array.isArray(state.customUsers)) {
+    const cu = state.customUsers.find(u => u.id === uid);
+    if (cu && cu.role === 'admin') return true;
+  }
+  return false;
+}
+
 function defaultChatState() {
   return {
     rooms: [
@@ -64,6 +75,9 @@ function defaultChatState() {
     geminiApiKey: '',
     aiLogs: [],
     trustedDevices: {},
+    customUsers: [],
+    userRoles: {},
+    deletedUserIds: [],
     updatedAt: Date.now()
   };
 }
@@ -206,7 +220,8 @@ app.post('/api/create-room', (req, res) => {
 
 app.post('/api/delete-msg', (req, res) => {
   const { targetType, targetKey, msgId, userId, aiModerated } = req.body || {};
-  if (!aiModerated && userId !== 'u1') return res.status(403).json({ ok: false, error: 'Faqat Admin xabar o‘chirishi mumkin' });
+  const stDel = readState();
+  if (!aiModerated && !isUserAdmin(stDel, userId)) return res.status(403).json({ ok: false, error: 'Faqat Admin xabar o‘chirishi mumkin' });
   if (!targetType || !targetKey || !msgId) return res.status(400).json({ ok: false });
   const state = readState();
   if (targetType === 'room' && state.roomMessages && Array.isArray(state.roomMessages[targetKey])) {
@@ -223,7 +238,8 @@ app.post('/api/delete-msg', (req, res) => {
 
 app.post('/api/clear-room', (req, res) => {
   const { targetType, targetKey, userId } = req.body || {};
-  if (userId !== 'u1') return res.status(403).json({ ok: false, error: 'Faqat Admin xonani tozalashi mumkin' });
+  const stClr = readState();
+  if (!isUserAdmin(stClr, userId)) return res.status(403).json({ ok: false, error: 'Faqat Admin xonani tozalashi mumkin' });
   if (!targetType || !targetKey) return res.status(400).json({ ok: false });
   const state = readState();
   if (targetType === 'room' && state.roomMessages) {
@@ -239,7 +255,8 @@ app.post('/api/clear-room', (req, res) => {
 app.post('/api/login-request', (req, res) => {
   const { userId, deviceId, deviceLabel, isAdmin } = req.body || {};
   if (!userId || !deviceId) return res.status(400).json({ ok: false });
-  if (isAdmin || userId === 'u1') {
+  const stCheck = readState();
+  if (isAdmin || isUserAdmin(stCheck, userId)) {
     return res.json({ ok: true, status: 'approved' });
   }
   const state = readState();
@@ -293,6 +310,43 @@ app.post('/api/login-respond', (req, res) => {
   res.json({ ok: true, status: r.status });
 });
 
+app.post('/api/users-manage', (req, res) => {
+  const { requesterId, action, user, targetUserId } = req.body || {};
+  const state = readState();
+  if (!isUserAdmin(state, requesterId)) {
+    return res.status(403).json({ ok: false, error: 'Faqat Admin ruxsatiga ega' });
+  }
+  if (!Array.isArray(state.customUsers)) state.customUsers = [];
+  if (!state.userRoles) state.userRoles = {};
+
+  if (action === 'create' && user && user.id && user.login && user.password) {
+    if (!state.customUsers.some(u => u.id === user.id || u.login.toLowerCase() === user.login.toLowerCase())) {
+      state.customUsers.push(user);
+      if (user.role === 'admin') state.userRoles[user.id] = 'admin';
+    }
+  } else if (action === 'toggle-role' && targetUserId && targetUserId !== 'u1') {
+    const cu = state.customUsers.find(u => u.id === targetUserId);
+    const curRole = state.userRoles[targetUserId] || (cu ? cu.role : 'student');
+    const nextRole = curRole === 'admin' ? 'student' : 'admin';
+    state.userRoles[targetUserId] = nextRole;
+    if (cu) cu.role = nextRole;
+  } else if (action === 'delete' && targetUserId && targetUserId !== 'u1') {
+    state.customUsers = state.customUsers.filter(u => u.id !== targetUserId);
+    delete state.userRoles[targetUserId];
+    if (!Array.isArray(state.deletedUserIds)) state.deletedUserIds = [];
+    if (!state.deletedUserIds.includes(targetUserId)) state.deletedUserIds.push(targetUserId);
+  }
+
+  writeState(state);
+  broadcastEvent({
+    type: 'users-sync',
+    customUsers: state.customUsers,
+    userRoles: state.userRoles,
+    deletedUserIds: state.deletedUserIds || []
+  });
+  res.json({ ok: true, customUsers: state.customUsers, userRoles: state.userRoles, deletedUserIds: state.deletedUserIds || [] });
+});
+
 app.post('/api/ai-config', (req, res) => {
   const { aiModerationEnabled, geminiApiKey } = req.body || {};
   const state = readState();
@@ -321,7 +375,8 @@ app.post('/api/ai-log', (req, res) => {
 
 app.post('/api/wipe-all', (req, res) => {
   const { userId } = req.body || {};
-  if (userId !== 'u1') return res.status(403).json({ ok: false, error: 'Faqat Admin barcha chatlarni tozalashi mumkin' });
+  const stWipe = readState();
+  if (!isUserAdmin(stWipe, userId)) return res.status(403).json({ ok: false, error: 'Faqat Admin barcha chatlarni tozalashi mumkin' });
   const fresh = defaultChatState();
   fresh.roomMessages.umumiy = [];
   writeState(fresh);

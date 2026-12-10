@@ -51,7 +51,7 @@
       const DEVICE_ID_KEY = 'sixd_chat_device_id_v1';
       const IMPERSONATE_KEY = 'sixd_chat_impersonate_v1';
 
-      const USERS = [
+      const DEFAULT_USERS = [
         { id: 'u1', birthday: '01-29', login: 'Admin', password: '19950129', fullName: 'Founder (JK)', role: 'admin' },
         { id: 'u2', birthday: '12-14', login: "A.Inag'omjon", password: '2014-12-14', fullName: "A.Inag'omjon", role: 'student' },
         { id: 'u3', login: 'A.Behzod', password: '2014-15-06', fullName: 'A.Behzod', role: 'student' },
@@ -108,7 +108,10 @@
           deletedMessageIds: [],
           aiModerationEnabled: true,
           geminiApiKey: '',
-          aiLogs: []
+          aiLogs: [],
+          customUsers: [],
+          userRoles: {},
+          deletedUserIds: []
         };
       }
 
@@ -127,10 +130,45 @@
         } catch (e) {}
       }
 
-      let currentUser = safeLSGet(SESSION_KEY, null);
-      if (currentUser && !USERS.some(u => u.id === currentUser.id)) currentUser = null;
-
       let state = safeLSGet(STATE_KEY, null) || defaultState();
+      if (!Array.isArray(state.customUsers)) state.customUsers = [];
+      if (!state.userRoles || typeof state.userRoles !== 'object') state.userRoles = {};
+      if (!Array.isArray(state.deletedUserIds)) state.deletedUserIds = [];
+
+      function getAllUsers() {
+        const roles = state.userRoles || {};
+        const deleted = new Set(Array.isArray(state.deletedUserIds) ? state.deletedUserIds : []);
+        const merged = DEFAULT_USERS
+          .filter(u => u.id === 'u1' || !deleted.has(u.id))
+          .map(u => ({
+            ...u,
+            role: u.id === 'u1' ? 'admin' : (roles[u.id] || u.role)
+          }));
+        for (const cu of (state.customUsers || [])) {
+          if (cu && cu.id && !deleted.has(cu.id) && !merged.some(m => m.id === cu.id)) {
+            merged.push({ ...cu, role: roles[cu.id] || cu.role || 'student' });
+          }
+        }
+        return merged;
+      }
+
+      function refreshCurrentUserRole() {
+        if (!currentUser) return;
+        const fresh = getAllUsers().find(u => u.id === currentUser.id);
+        if (fresh) {
+          currentUser = fresh;
+          safeLSSet(SESSION_KEY, currentUser);
+        } else if (currentUser.id !== 'u1') {
+          currentUser = null;
+          impersonatingAdmin = false;
+          safeLSSet(IMPERSONATE_KEY, false);
+          safeLSSet(SESSION_KEY, null);
+        }
+      }
+
+      let currentUser = safeLSGet(SESSION_KEY, null);
+      if (currentUser && !getAllUsers().some(u => u.id === currentUser.id)) currentUser = null;
+      else refreshCurrentUserRole();
       if (typeof state.aiModerationEnabled !== 'boolean') state.aiModerationEnabled = true;
       if (!Array.isArray(state.aiLogs)) state.aiLogs = [];
       if (typeof state.geminiApiKey !== 'string') state.geminiApiKey = safeLSGet(GEMINI_KEY_STORAGE, '') || '';
@@ -311,7 +349,11 @@
           const data = await res.json();
           if (data && data.ok && data.state) {
             state = data.state;
+            if (!Array.isArray(state.customUsers)) state.customUsers = [];
+            if (!state.userRoles || typeof state.userRoles !== 'object') state.userRoles = {};
+            if (!Array.isArray(state.deletedUserIds)) state.deletedUserIds = [];
             safeLSSet(STATE_KEY, state);
+            refreshCurrentUserRole();
             if (Array.isArray(data.onlineIds)) onlineIds = data.onlineIds;
             render();
           }
@@ -426,6 +468,13 @@
           else if (ev.targetType === 'dm') state.dms[ev.targetKey] = [];
           safeLSSet(STATE_KEY, state);
           renderMessagesOnly(false);
+        } else if (ev.type === 'users-sync') {
+          if (Array.isArray(ev.customUsers)) state.customUsers = ev.customUsers;
+          if (ev.userRoles && typeof ev.userRoles === 'object') state.userRoles = ev.userRoles;
+          if (Array.isArray(ev.deletedUserIds)) state.deletedUserIds = ev.deletedUserIds;
+          safeLSSet(STATE_KEY, state);
+          refreshCurrentUserRole();
+          render();
         } else if (ev.type === 'ai-config') {
           state.aiModerationEnabled = !!ev.aiModerationEnabled;
           if (typeof ev.geminiApiKey === 'string') state.geminiApiKey = ev.geminiApiKey;
@@ -543,7 +592,7 @@
             e.preventDefault();
             const login = document.getElementById('login-input').value.trim();
             const pass = document.getElementById('pass-input').value.trim();
-            const found = USERS.find(u => {
+            const found = getAllUsers().find(u => {
               const matchLogin = u.login.toLowerCase() === login.toLowerCase() || (u.id === 'u1' && login.toLowerCase() === 'founder');
               return matchLogin && u.password === pass;
             });
@@ -638,7 +687,7 @@
       function buildSidebarHtml() {
         const q = sidebarSearch.trim().toLowerCase();
         const rooms = (state.rooms || []).filter(r => !q || r.name.toLowerCase().includes(q));
-        const classmates = USERS.filter(u => u.id !== currentUser.id && (!q || u.fullName.toLowerCase().includes(q) || u.login.toLowerCase().includes(q)));
+        const classmates = getAllUsers().filter(u => u.id !== currentUser.id && (!q || u.fullName.toLowerCase().includes(q) || u.login.toLowerCase().includes(q)));
         const onlineCount = onlineIds.length;
 
         return `
@@ -882,7 +931,7 @@ Xabar: ${JSON.stringify(text)}`;
           title = room.name;
           subtitle = room.desc || 'Sinf guruh chati';
         } else {
-          const peer = USERS.find(u => u.id === activeTarget.id);
+          const peer = getAllUsers().find(u => u.id === activeTarget.id);
           const isOnline = onlineIds.includes(activeTarget.id);
           title = peer ? peer.fullName : 'Sinfdosh';
           subtitle = isOnline ? '🟢 Hozir onlayn — 1v1 shaxsiy chat' : '⚫ Oflayn — xabar kirganda yetib boradi';
@@ -1280,7 +1329,7 @@ Xabar: ${JSON.stringify(text)}`;
 
         const retAdminBtn = document.getElementById('return-admin-btn');
         if (retAdminBtn) retAdminBtn.onclick = () => {
-          const adminUser = USERS.find(u => u.id === 'u1');
+          const adminUser = getAllUsers().find(u => u.id === 'u1');
           if (adminUser) {
             currentUser = adminUser;
             impersonatingAdmin = false;
@@ -1409,7 +1458,7 @@ Xabar: ${JSON.stringify(text)}`;
 
         const targetLabel = activeTarget.type === 'room'
           ? ((state.rooms.find(r => r.id === activeTarget.id) || {}).name || activeTarget.id)
-          : ('DM: ' + ((USERS.find(u => u.id === activeTarget.id) || {}).fullName || activeTarget.id));
+          : ('DM: ' + ((getAllUsers().find(u => u.id === activeTarget.id) || {}).fullName || activeTarget.id));
 
         if (state.aiModerationEnabled && text) {
           const localRes = analyzeLocalSemantics(text);
@@ -1734,44 +1783,104 @@ Xabar: ${JSON.stringify(text)}`;
       function openAdminAccountsModal() {
         if (!currentUser || currentUser.role !== 'admin') return;
         const root = document.getElementById('modal-root');
-        const students = USERS.filter(u => u.id !== 'u1');
         root.innerHTML = `
           <div class="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-            <div class="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-2xl space-y-4 max-h-[85vh] flex flex-col">
+            <div class="w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-2xl space-y-4 max-h-[90vh] flex flex-col">
               <div class="flex items-center justify-between">
                 <div>
-                  <h3 class="font-bold text-base">👥 Bolalar akkauntiga kirish</h3>
-                  <p class="text-xs text-slate-500 dark:text-slate-400">Admin parolsiz va tasdiqsiz istalgan o‘quvchi hisobiga kira oladi</p>
+                  <h3 class="font-bold text-base">👑 Founder: O‘quvchilar va Adminlar</h3>
+                  <p class="text-xs text-slate-500 dark:text-slate-400">Yangi o‘quvchi yarating, Admin qiling yoki hisobiga kiring</p>
                 </div>
                 <button id="acc-close-x" class="text-slate-400 hover:text-slate-200 font-bold">✕</button>
               </div>
+
+              <form id="create-student-form" class="p-3 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/70 space-y-2.5">
+                <div class="text-xs font-bold text-indigo-400">+ Yangi o‘quvchi / admin yaratish</div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <input id="new-stu-name" type="text" placeholder="Ism Familiya" class="px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" required />
+                  <input id="new-stu-login" type="text" placeholder="Login" class="px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" required />
+                  <input id="new-stu-pass" type="text" placeholder="Parol" class="px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" required />
+                  <select id="new-stu-role" class="px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    <option value="student">Rol: O‘quvchi</option>
+                    <option value="admin">Rol: Admin 👑</option>
+                  </select>
+                </div>
+                <button type="submit" class="w-full py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition">+ Yaratish</button>
+              </form>
+
               <input id="acc-search-inp" type="text" placeholder="O‘quvchi ismini qidirish..." class="w-full px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
               <div id="acc-list-wrap" class="flex-1 overflow-y-auto space-y-1.5 pr-1"></div>
             </div>
           </div>
         `;
+
         const renderList = (q = '') => {
           const wrap = document.getElementById('acc-list-wrap');
-          const filtered = students.filter(u => !q || u.fullName.toLowerCase().includes(q) || u.login.toLowerCase().includes(q));
+          const all = getAllUsers().filter(u => u.id !== 'u1');
+          const filtered = all.filter(u => !q || u.fullName.toLowerCase().includes(q) || u.login.toLowerCase().includes(q));
           wrap.innerHTML = filtered.map(u => {
             const isOnline = onlineIds.includes(u.id);
+            const isUAdmin = u.role === 'admin';
+            const isCustom = (state.customUsers || []).some(cu => cu.id === u.id);
             return `
-              <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700/60">
+              <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700/60">
                 <div class="flex items-center gap-2.5 min-w-0">
-                  <span class="w-2.5 h-2.5 rounded-full ${isOnline ? 'bg-emerald-500' : 'bg-slate-400'}"></span>
+                  <span class="w-2.5 h-2.5 rounded-full shrink-0 ${isOnline ? 'bg-emerald-500' : 'bg-slate-400'}"></span>
                   <div class="min-w-0">
-                    <div class="text-xs font-bold truncate">${escapeHtml(u.fullName)}</div>
-                    <div class="text-[10px] text-slate-400">Login: ${escapeHtml(u.login)}</div>
+                    <div class="text-xs font-bold truncate">${escapeHtml(u.fullName)} ${isUAdmin ? '👑' : ''}</div>
+                    <div class="text-[10px] text-slate-400 truncate">Login: ${escapeHtml(u.login)} · Parol: ${escapeHtml(u.password)}</div>
                   </div>
                 </div>
-                <button data-impersonate-uid="${escapeHtml(u.id)}" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shrink-0">Kirish →</button>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button data-toggle-role-uid="${escapeHtml(u.id)}" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold ${isUAdmin ? 'bg-amber-500/20 text-amber-400 hover:bg-amber-500/30' : 'bg-slate-700 text-slate-200 hover:bg-slate-600'}">
+                    ${isUAdmin ? 'O‘quvchi qilish' : 'Admin qilish'}
+                  </button>
+                  <button data-impersonate-uid="${escapeHtml(u.id)}" class="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-semibold">Kirish →</button>
+                  <button data-del-stu-uid="${escapeHtml(u.id)}" title="Akkauntni o‘chirish" class="px-2 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-400 text-[11px] font-bold">🗑️</button>
+                </div>
               </div>
             `;
           }).join('');
+
+          wrap.querySelectorAll('[data-toggle-role-uid]').forEach(btn => {
+            btn.onclick = async () => {
+              const uid = btn.getAttribute('data-toggle-role-uid');
+              const target = getAllUsers().find(u => u.id === uid);
+              if (!target || uid === 'u1') return;
+              const nextRole = target.role === 'admin' ? 'student' : 'admin';
+              if (!state.userRoles) state.userRoles = {};
+              state.userRoles[uid] = nextRole;
+              const cu = (state.customUsers || []).find(x => x.id === uid);
+              if (cu) cu.role = nextRole;
+              safeLSSet(STATE_KEY, state);
+              renderList(document.getElementById('acc-search-inp').value.trim().toLowerCase());
+              renderSidebarOnly();
+              await apiPost('users-manage', { requesterId: currentUser.id, action: 'toggle-role', targetUserId: uid });
+              showToast(`${target.fullName} endi ${nextRole === 'admin' ? 'Admin 👑' : 'O‘quvchi'}`, 'success');
+            };
+          });
+
+          wrap.querySelectorAll('[data-del-stu-uid]').forEach(btn => {
+            btn.onclick = async () => {
+              const uid = btn.getAttribute('data-del-stu-uid');
+              if (uid === 'u1') return;
+              const target = getAllUsers().find(u => u.id === uid);
+              state.customUsers = (state.customUsers || []).filter(u => u.id !== uid);
+              if (state.userRoles) delete state.userRoles[uid];
+              if (!Array.isArray(state.deletedUserIds)) state.deletedUserIds = [];
+              if (!state.deletedUserIds.includes(uid)) state.deletedUserIds.push(uid);
+              safeLSSet(STATE_KEY, state);
+              renderList(document.getElementById('acc-search-inp').value.trim().toLowerCase());
+              renderSidebarOnly();
+              await apiPost('users-manage', { requesterId: currentUser.id, action: 'delete', targetUserId: uid });
+              showToast(`${target ? target.fullName : 'Akkaunt'} o‘chirildi`);
+            };
+          });
+
           wrap.querySelectorAll('[data-impersonate-uid]').forEach(btn => {
             btn.onclick = () => {
               const uid = btn.getAttribute('data-impersonate-uid');
-              const target = USERS.find(u => u.id === uid);
+              const target = getAllUsers().find(u => u.id === uid);
               if (!target) return;
               currentUser = target;
               impersonatingAdmin = true;
@@ -1784,9 +1893,41 @@ Xabar: ${JSON.stringify(text)}`;
             };
           });
         };
+
         renderList();
         document.getElementById('acc-close-x').onclick = () => { root.innerHTML = ''; };
         document.getElementById('acc-search-inp').oninput = (e) => renderList(e.target.value.trim().toLowerCase());
+        document.getElementById('create-student-form').onsubmit = async (e) => {
+          e.preventDefault();
+          const fullName = document.getElementById('new-stu-name').value.trim();
+          const login = document.getElementById('new-stu-login').value.trim();
+          const password = document.getElementById('new-stu-pass').value.trim();
+          const role = document.getElementById('new-stu-role').value;
+          if (!fullName || !login || !password) return;
+          if (getAllUsers().some(u => u.login.toLowerCase() === login.toLowerCase())) {
+            showToast('Bu login band! Boshqa login tanlang.', 'error');
+            return;
+          }
+          const newUser = {
+            id: 'u_' + Date.now(),
+            fullName,
+            login,
+            password,
+            role: role === 'admin' ? 'admin' : 'student'
+          };
+          if (!Array.isArray(state.customUsers)) state.customUsers = [];
+          state.customUsers.push(newUser);
+          if (newUser.role === 'admin') {
+            if (!state.userRoles) state.userRoles = {};
+            state.userRoles[newUser.id] = 'admin';
+          }
+          safeLSSet(STATE_KEY, state);
+          document.getElementById('create-student-form').reset();
+          renderList(document.getElementById('acc-search-inp').value.trim().toLowerCase());
+          renderSidebarOnly();
+          await apiPost('users-manage', { requesterId: currentUser.id, action: 'create', user: newUser });
+          showToast(`${fullName} muvaffaqiyatli yaratildi!`, 'success');
+        };
       }
 
       function openNewRoomModal() {
