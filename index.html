@@ -1,0 +1,1886 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>6-d Sinf Chat — Real-Time Sinf Muloqot Sayti</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: 'Inter', system-ui, sans-serif; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.55); }
+    .msg-enter { animation: msgFadeIn 0.18s ease-out; }
+    @keyframes msgFadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen antialiased selection:bg-indigo-500/30">
+  <div id="app" class="min-h-screen flex flex-col"></div>
+  <div id="toast-root" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+  <div id="modal-root"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const SESSION_KEY = 'sixd_chat_session_v1';
+      const STATE_KEY = 'sixd_chat_state_v1';
+      const THEME_KEY = 'sixd_chat_theme_v1';
+      const SFX_KEY = 'sixd_chat_sfx_v1';
+      const UNREAD_KEY = 'sixd_chat_unread_v1';
+      const GEMINI_KEY_STORAGE = 'sixd_chat_gemini_key_v1';
+      const DEVICE_ID_KEY = 'sixd_chat_device_id_v1';
+      const IMPERSONATE_KEY = 'sixd_chat_impersonate_v1';
+
+      const USERS = [
+        { id: 'u1', birthday: '01-29', login: 'Admin', password: '19950129', fullName: 'Founder (JK)', role: 'admin' },
+        { id: 'u2', birthday: '12-14', login: "A.Inag'omjon", password: '2014-12-14', fullName: "A.Inag'omjon", role: 'student' },
+        { id: 'u3', login: 'A.Behzod', password: '2014-15-06', fullName: 'A.Behzod', role: 'student' },
+        { id: 'u4', login: 'A.Kozim', password: '2014-99-99', fullName: 'A.Kozim', role: 'student' },
+        { id: 'u5', login: 'B.Oybek', password: 'parol', fullName: 'B.Oybek', role: 'student' },
+        { id: 'u6', login: 'B.Muhammad', password: 'B.Muhammad', fullName: 'B.Muhammad', role: 'student' },
+        { id: 'u7', login: 'E.Bobur', password: 'ongmessi', fullName: 'E.Bobur', role: 'student' },
+        { id: 'u8', login: '1995', password: '19950129', fullName: 'Jabborov95', role: 'student' },
+        { id: 'u9', login: "G'.Farzona", password: 'qazwsx', fullName: "G'.Farzona", role: 'student' },
+        { id: 'u10', login: 'Jonathan', password: 'john', fullName: 'K.Jaloliddin', role: 'student' },
+        { id: 'u11', login: 'M.Xushnud', password: 'M.Xushnud2014', fullName: 'M.Xushnud', role: 'student' },
+        { id: 'u12', login: 'N.Shehroz', password: '159753', fullName: 'N.Shehroz', role: 'student' },
+        { id: 'u13', birthday: '12-31', login: 'N.Kumush', password: '2014-12-31', fullName: 'N.Kumush', role: 'student' },
+        { id: 'u14', login: 'O.Zavqiddin', password: 'O.Zavqiddin67', fullName: 'O.Zavqiddin', role: 'student' },
+        { id: 'u15', login: 'P.Farangiz', password: '312654', fullName: 'P.Farangiz', role: 'student' },
+        { id: 'u16', login: 'O.Arslon', password: 'O.Arslon', fullName: 'O.Arslon', role: 'student' },
+        { id: 'u17', login: 'X.Umida', password: '2014-08', fullName: 'X.Umida', role: 'student' },
+        { id: 'u18', login: 'B.Maxmud', password: 'B.Maxmud', fullName: 'B.Maxmud', role: 'student' },
+        { id: 'u19', login: 'Q.Aziza', password: 'Q.Aziza', fullName: 'Q.Aziza', role: 'student' },
+        { id: 'u20', login: 'X.Alisher', password: 'X.Alisher', fullName: 'X.Alisher', role: 'student' },
+        { id: 'u21', login: 'R.Ilhom', password: 'R.Ilhom', fullName: 'R.Ilhom', role: 'student' },
+        { id: 'u22', login: 'T.Mirzohidd', password: 'T.Mirzohid', fullName: 'T.Mirzohid', role: 'student' },
+        { id: 'u23', login: 'SH.Abdulloh', password: 'SH.Abdulloh', fullName: 'SH.Abdulloh', role: 'student' },
+        { id: 'u24', login: 'S.Diyorbek', password: 'S.Diyorbek', fullName: 'S.Diyorbek', role: 'student' }
+      ];
+
+      function defaultState() {
+        return {
+          rooms: [
+            { id: 'umumiy', name: '#umumiy', desc: '6-d sinf umumiy ochiq chati', createdBy: 'u1', locked: true },
+            { id: 'uyvazifa', name: '#uyvazifa', desc: 'Uy vazifalar va dars masalalari', createdBy: 'u1', locked: false },
+            { id: 'dasturlash', name: '#dasturlash', desc: 'IT, algoritmlar va loyihalar', createdBy: 'u1', locked: false },
+            { id: 'oyinlar', name: '#oyinlar', desc: 'Shaxmat, o‘yinlar va dam olish', createdBy: 'u1', locked: false }
+          ],
+          roomMessages: {
+            umumiy: [
+              {
+                id: 'msg_init_1',
+                roomId: 'umumiy',
+                userId: 'u1',
+                senderName: 'Founder (JK)',
+                role: 'admin',
+                text: 'Assalomu alaykum, 6-d sinf! Alohida real-time chat saytimizga xush kelibsizlar! Bu yerda guruhlarda va 1v1 shaxsiy chatda bemalol yozishishingiz mumkin.',
+                ts: Date.now() - 60000,
+                time: '08:00',
+                reactions: { '❤️': ['u1'], '🔥': [] }
+              }
+            ],
+            uyvazifa: [],
+            dasturlash: [],
+            oyinlar: []
+          },
+          dms: {},
+          deletedMessageIds: [],
+          aiModerationEnabled: true,
+          geminiApiKey: '',
+          aiLogs: []
+        };
+      }
+
+      function safeLSGet(key, fallback) {
+        try {
+          const v = localStorage.getItem(key);
+          return v ? JSON.parse(v) : fallback;
+        } catch (e) {
+          return fallback;
+        }
+      }
+
+      function safeLSSet(key, val) {
+        try {
+          localStorage.setItem(key, JSON.stringify(val));
+        } catch (e) {}
+      }
+
+      let currentUser = safeLSGet(SESSION_KEY, null);
+      if (currentUser && !USERS.some(u => u.id === currentUser.id)) currentUser = null;
+
+      let state = safeLSGet(STATE_KEY, null) || defaultState();
+      if (typeof state.aiModerationEnabled !== 'boolean') state.aiModerationEnabled = true;
+      if (!Array.isArray(state.aiLogs)) state.aiLogs = [];
+      if (typeof state.geminiApiKey !== 'string') state.geminiApiKey = safeLSGet(GEMINI_KEY_STORAGE, '') || '';
+      let theme = safeLSGet(THEME_KEY, 'dark');
+      let sfxEnabled = safeLSGet(SFX_KEY, true);
+      let unreadCounts = safeLSGet(UNREAD_KEY, {});
+      let deviceId = safeLSGet(DEVICE_ID_KEY, null);
+      if (!deviceId) {
+        deviceId = 'dev_' + Date.now() + '_' + Math.random().toString(36).slice(2, 9);
+        safeLSSet(DEVICE_ID_KEY, deviceId);
+      }
+      function getDeviceLabel() {
+        const ua = navigator.userAgent || '';
+        const os = /Windows/i.test(ua) ? 'Windows' : /Android/i.test(ua) ? 'Android' : /iPhone|iPad/i.test(ua) ? 'iOS' : /Mac/i.test(ua) ? 'Mac' : 'Brauzer';
+        const br = /Edg/i.test(ua) ? 'Edge' : /Chrome/i.test(ua) ? 'Chrome' : /Firefox/i.test(ua) ? 'Firefox' : /Safari/i.test(ua) ? 'Safari' : 'Web';
+        return `${br} (${os})`;
+      }
+      let impersonatingAdmin = !!safeLSGet(IMPERSONATE_KEY, false);
+      let pendingLoginReqId = null;
+      let pendingLoginUser = null;
+      let loginPollTimer = null;
+      let authStep = 1;
+      let authError = '';
+
+      let activeTarget = { type: 'room', id: 'umumiy' };
+      let onlineIds = currentUser ? [currentUser.id] : [];
+      let replyTo = null;
+      let pendingAttachment = null;
+      let msgSearchQuery = '';
+      let showSearchBar = false;
+      let sidebarSearch = '';
+      let mobileSidebarOpen = false;
+      let sseConnected = false;
+      let eventSource = null;
+      let presenceTimer = null;
+
+      let mediaRecorder = null;
+      let audioChunks = [];
+      let isRecording = false;
+      let recordSeconds = 0;
+      let recordTimer = null;
+
+      function applyTheme() {
+        const html = document.documentElement;
+        if (theme === 'dark') {
+          html.classList.add('dark');
+          document.body.className = 'bg-slate-950 text-slate-100 min-h-screen antialiased selection:bg-indigo-500/30';
+        } else {
+          html.classList.remove('dark');
+          document.body.className = 'bg-slate-100 text-slate-900 min-h-screen antialiased selection:bg-indigo-500/20';
+        }
+      }
+      applyTheme();
+
+      function playSfx(type) {
+        if (!sfxEnabled) return;
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return;
+          const ctx = new AudioCtx();
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          const now = ctx.currentTime;
+          if (type === 'send') {
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(520, now);
+            osc.frequency.exponentialRampToValueAtTime(760, now + 0.08);
+            gain.gain.setValueAtTime(0.06, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+            osc.start(now);
+            osc.stop(now + 0.09);
+          } else {
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(660, now);
+            osc.frequency.setValueAtTime(880, now + 0.07);
+            gain.gain.setValueAtTime(0.05, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+            osc.start(now);
+            osc.stop(now + 0.16);
+          }
+        } catch (e) {}
+      }
+
+      function showToast(message, tone = 'info') {
+        const root = document.getElementById('toast-root');
+        if (!root) return;
+        const el = document.createElement('div');
+        const colors = {
+          info: 'bg-slate-900/95 text-slate-100 border-slate-700',
+          success: 'bg-emerald-600/95 text-white border-emerald-500',
+          error: 'bg-rose-600/95 text-white border-rose-500'
+        };
+        el.className = `pointer-events-auto px-4 py-2.5 rounded-xl border text-sm font-medium shadow-xl backdrop-blur transition-all duration-200 ${colors[tone] || colors.info}`;
+        el.textContent = message;
+        root.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          el.style.transform = 'translateY(6px)';
+          setTimeout(() => el.remove(), 220);
+        }, 2800);
+      }
+
+      function escapeHtml(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function formatTime(ts) {
+        const d = new Date(ts || Date.now());
+        return d.toLocaleTimeString('uz-UZ', { hour: '2-digit', minute: '2-digit', hour12: false });
+      }
+
+      function formatBytes(bytes) {
+        if (!bytes) return '0 B';
+        if (bytes < 1024) return bytes + ' B';
+        if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+        return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+      }
+
+      function getDmKey(u1, u2) {
+        return [u1, u2].sort().join('__');
+      }
+
+      function getUserInitials(name) {
+        const parts = String(name || '?').trim().split(/[\s.]+/).filter(Boolean);
+        if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+        return String(name || '?').slice(0, 2).toUpperCase();
+      }
+
+      function getAvatarGradient(userId) {
+        const grads = [
+          'from-indigo-500 to-purple-600',
+          'from-emerald-500 to-teal-600',
+          'from-sky-500 to-blue-600',
+          'from-amber-500 to-orange-600',
+          'from-rose-500 to-pink-600',
+          'from-violet-500 to-fuchsia-600'
+        ];
+        const num = parseInt(String(userId || '1').replace(/\D/g, ''), 10) || 0;
+        return grads[num % grads.length];
+      }
+
+      function canUseServerApi() {
+        const proto = window.location.protocol;
+        return (proto === 'http:' || proto === 'https:') && window.location.hostname !== '';
+      }
+
+      function apiEndpoint(name) {
+        return '/' + 'api/' + name;
+      }
+
+      async function apiPost(endpoint, body) {
+        if (!canUseServerApi()) return { ok: false, localOnly: true };
+        try {
+          const res = await fetch(apiEndpoint(endpoint), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+          });
+          if (!res.ok) return { ok: false };
+          return await res.json();
+        } catch (e) {
+          return { ok: false };
+        }
+      }
+
+      async function syncFromServer() {
+        if (!canUseServerApi()) return;
+        try {
+          const res = await fetch(apiEndpoint('state'));
+          if (!res.ok) return;
+          const data = await res.json();
+          if (data && data.ok && data.state) {
+            state = data.state;
+            safeLSSet(STATE_KEY, state);
+            if (Array.isArray(data.onlineIds)) onlineIds = data.onlineIds;
+            render();
+          }
+        } catch (e) {}
+      }
+
+      function connectRealtime() {
+        if (!currentUser || !canUseServerApi()) return;
+        if (eventSource) {
+          try { eventSource.close(); } catch (e) {}
+        }
+        try {
+          eventSource = new EventSource(apiEndpoint('events') + '?userId=' + encodeURIComponent(currentUser.id));
+          eventSource.onopen = () => {
+            sseConnected = true;
+            renderStatusPill();
+          };
+          eventSource.onerror = () => {
+            sseConnected = false;
+            renderStatusPill();
+          };
+          eventSource.onmessage = (ev) => {
+            try {
+              const payload = JSON.parse(ev.data);
+              handleServerEvent(payload);
+            } catch (e) {}
+          };
+        } catch (e) {}
+
+        if (presenceTimer) clearInterval(presenceTimer);
+        apiPost('presence', { userId: currentUser.id });
+        presenceTimer = setInterval(() => {
+          if (currentUser) apiPost('presence', { userId: currentUser.id });
+        }, 12000);
+      }
+
+      function handleServerEvent(ev) {
+        if (!ev || !ev.type) return;
+        if (ev.type === 'login-challenge' && ev.request) {
+          if (currentUser && !impersonatingAdmin && ev.request.userId === currentUser.id && currentUser.role !== 'admin') {
+            openDeviceApprovalModal(ev.request);
+          }
+          return;
+        }
+        if (ev.type === 'connected' || ev.type === 'presence') {
+          if (Array.isArray(ev.onlineIds)) {
+            onlineIds = ev.onlineIds;
+            renderSidebarOnly();
+            renderHeaderOnly();
+          }
+        } else if (ev.type === 'room-msg') {
+          if (!state.roomMessages) state.roomMessages = {};
+          if (!Array.isArray(state.roomMessages[ev.roomId])) state.roomMessages[ev.roomId] = [];
+          if (!state.roomMessages[ev.roomId].some(m => m.id === ev.msg.id)) {
+            state.roomMessages[ev.roomId].push(ev.msg);
+            safeLSSet(STATE_KEY, state);
+            if (ev.msg.userId !== currentUser?.id) playSfx('recv');
+            if (activeTarget.type === 'room' && activeTarget.id === ev.roomId) {
+              renderMessagesOnly(true);
+            } else {
+              renderSidebarOnly();
+            }
+          }
+        } else if (ev.type === 'dm') {
+          if (!state.dms) state.dms = {};
+          if (!Array.isArray(state.dms[ev.dmKey])) state.dms[ev.dmKey] = [];
+          if (!state.dms[ev.dmKey].some(m => m.id === ev.msg.id)) {
+            state.dms[ev.dmKey].push(ev.msg);
+            safeLSSet(STATE_KEY, state);
+            const parts = ev.dmKey.split('__');
+            if (currentUser && parts.includes(currentUser.id)) {
+              const otherId = parts[0] === currentUser.id ? parts[1] : parts[0];
+              if (ev.msg.userId !== currentUser.id) playSfx('recv');
+              if (activeTarget.type === 'dm' && activeTarget.id === otherId) {
+                renderMessagesOnly(true);
+              } else if (ev.msg.userId !== currentUser.id) {
+                unreadCounts[otherId] = (unreadCounts[otherId] || 0) + 1;
+                safeLSSet(UNREAD_KEY, unreadCounts);
+                renderSidebarOnly();
+              }
+            }
+          }
+        } else if (ev.type === 'react') {
+          const list = ev.targetType === 'room'
+            ? (state.roomMessages && state.roomMessages[ev.targetKey])
+            : (state.dms && state.dms[ev.targetKey]);
+          if (Array.isArray(list)) {
+            const msg = list.find(m => m.id === ev.msgId);
+            if (msg) {
+              msg.reactions = ev.reactions;
+              safeLSSet(STATE_KEY, state);
+              renderMessagesOnly(false);
+            }
+          }
+        } else if (ev.type === 'room-created') {
+          if (!state.rooms.some(r => r.id === ev.room.id)) {
+            state.rooms.push(ev.room);
+            if (!state.roomMessages[ev.room.id]) state.roomMessages[ev.room.id] = [];
+            safeLSSet(STATE_KEY, state);
+            renderSidebarOnly();
+          }
+        } else if (ev.type === 'delete-msg') {
+          if (ev.targetType === 'room' && state.roomMessages[ev.targetKey]) {
+            state.roomMessages[ev.targetKey] = state.roomMessages[ev.targetKey].filter(m => m.id !== ev.msgId);
+          } else if (ev.targetType === 'dm' && state.dms[ev.targetKey]) {
+            state.dms[ev.targetKey] = state.dms[ev.targetKey].filter(m => m.id !== ev.msgId);
+          }
+          safeLSSet(STATE_KEY, state);
+          renderMessagesOnly(false);
+        } else if (ev.type === 'clear-room') {
+          if (ev.targetType === 'room') state.roomMessages[ev.targetKey] = [];
+          else if (ev.targetType === 'dm') state.dms[ev.targetKey] = [];
+          safeLSSet(STATE_KEY, state);
+          renderMessagesOnly(false);
+        } else if (ev.type === 'ai-config') {
+          state.aiModerationEnabled = !!ev.aiModerationEnabled;
+          if (typeof ev.geminiApiKey === 'string') state.geminiApiKey = ev.geminiApiKey;
+          safeLSSet(STATE_KEY, state);
+          renderHeaderOnly();
+        } else if (ev.type === 'ai-log') {
+          if (!Array.isArray(state.aiLogs)) state.aiLogs = [];
+          if (ev.entry && !state.aiLogs.some(x => x.id === ev.entry.id)) {
+            state.aiLogs.unshift(ev.entry);
+            safeLSSet(STATE_KEY, state);
+          }
+        } else if (ev.type === 'wipe-all') {
+          state = ev.state || defaultState();
+          safeLSSet(STATE_KEY, state);
+          render();
+        }
+      }
+
+      function renderAuth() {
+        const app = document.getElementById('app');
+        app.innerHTML = `
+          <div class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-950 via-indigo-950/40 to-slate-950">
+            <div class="w-full max-w-md bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl p-7 backdrop-blur-xl">
+              <div class="flex items-center gap-3 mb-6">
+                <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white font-extrabold text-xl shadow-lg shadow-indigo-500/30">
+                  6-d
+                </div>
+                <div>
+                  <h1 class="text-xl font-bold tracking-tight">6-d Sinf Chat</h1>
+                  <p class="text-xs text-slate-500 dark:text-slate-400">Alohida real-time sinf muloqot platformasi</p>
+                </div>
+              </div>
+
+              ${authError ? `
+                <div class="mb-4 px-3.5 py-2.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-500 dark:text-rose-300 text-xs font-medium">
+                  ${escapeHtml(authError)}
+                </div>
+              ` : ''}
+
+              ${authStep === 3 ? `
+                <div class="space-y-4 text-center py-2">
+                  <div class="w-14 h-14 mx-auto rounded-2xl bg-indigo-500/15 text-indigo-400 flex items-center justify-center text-2xl animate-pulse">🔐</div>
+                  <div class="font-bold text-base">Tasdiqlash kutilmoqda...</div>
+                  <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                    <strong>${escapeHtml(pendingLoginUser ? pendingLoginUser.fullName : '')}</strong> akkaunti boshqa qurilmadan kirishga urinmoqda.<br/>
+                    Asosiy qurilmadagi <strong>"Bu sizmisiz?"</strong> oynasida <strong>Yes</strong> tugmasini bosing.
+                  </p>
+                  <button type="button" id="cancel-wait-login" class="w-full py-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-xs font-semibold">Bekor qilish</button>
+                </div>
+              ` : authStep === 1 ? `
+                <form id="step1-form" class="space-y-4">
+                  <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">1-qadam: Sinf kodi</label>
+                    <input id="class-code-input" type="text" autocomplete="off" placeholder="Masalan: 6-d"
+                      class="w-full px-4 py-3 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm font-medium" required />
+                  </div>
+                  <button type="submit" class="w-full py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-semibold text-sm shadow-lg shadow-indigo-600/25 transition">
+                    Davom etish →
+                  </button>
+                </form>
+              ` : `
+                <form id="step2-form" class="space-y-4">
+                  <div class="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-1">
+                    <span>2-qadam: Shaxsiy hisob</span>
+                    <button type="button" id="back-step1" class="text-indigo-500 hover:underline font-medium">← Sinf kodiga qaytish</button>
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Login</label>
+                    <input id="login-input" type="text" autocomplete="username" placeholder="Loginni kiriting"
+                      class="w-full px-4 py-3 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm font-medium" required />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Parol</label>
+                    <input id="pass-input" type="password" autocomplete="current-password" placeholder="Parolni kiriting"
+                      class="w-full px-4 py-3 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm font-medium" required />
+                  </div>
+                  <button type="submit" class="w-full py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-semibold text-sm shadow-lg shadow-indigo-600/25 transition">
+                    Chatga kirish
+                  </button>
+                </form>
+              `}
+            </div>
+          </div>
+        `;
+
+        if (authStep === 3) {
+          const cancelWait = document.getElementById('cancel-wait-login');
+          if (cancelWait) cancelWait.onclick = () => {
+            if (loginPollTimer) clearInterval(loginPollTimer);
+            pendingLoginReqId = null;
+            pendingLoginUser = null;
+            authStep = 2;
+            renderAuth();
+          };
+        } else if (authStep === 1) {
+          document.getElementById('step1-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const val = document.getElementById('class-code-input').value.trim().toLowerCase();
+            if (val === '6-d' || val === '6d') {
+              authStep = 2;
+              authError = '';
+              renderAuth();
+            } else {
+              authError = 'Sinf kodi noto‘g‘ri! "6-d" deb kiriting.';
+              renderAuth();
+            }
+          });
+        } else {
+          document.getElementById('back-step1').addEventListener('click', () => {
+            authStep = 1;
+            authError = '';
+            renderAuth();
+          });
+          document.getElementById('step2-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const login = document.getElementById('login-input').value.trim();
+            const pass = document.getElementById('pass-input').value.trim();
+            const found = USERS.find(u => {
+              const matchLogin = u.login.toLowerCase() === login.toLowerCase() || (u.id === 'u1' && login.toLowerCase() === 'founder');
+              return matchLogin && u.password === pass;
+            });
+            if (!found) {
+              authError = 'Login yoki parol noto‘g‘ri!';
+              renderAuth();
+              return;
+            }
+            const finishLogin = (userObj) => {
+              currentUser = userObj;
+              impersonatingAdmin = false;
+              safeLSSet(IMPERSONATE_KEY, false);
+              safeLSSet(SESSION_KEY, currentUser);
+              authError = '';
+              authStep = 1;
+              if (!onlineIds.includes(currentUser.id)) onlineIds.push(currentUser.id);
+              syncFromServer();
+              connectRealtime();
+              render();
+              showToast(`Xush kelibsiz, ${currentUser.fullName}!`, 'success');
+            };
+
+            if (found.role === 'admin' || !canUseServerApi()) {
+              finishLogin(found);
+              return;
+            }
+
+            apiPost('login-request', {
+              userId: found.id,
+              deviceId,
+              deviceLabel: getDeviceLabel(),
+              isAdmin: false
+            }).then((resp) => {
+              if (!resp || resp.localOnly || resp.status === 'approved') {
+                finishLogin(found);
+              } else if (resp.status === 'pending' && resp.requestId) {
+                pendingLoginReqId = resp.requestId;
+                pendingLoginUser = found;
+                authStep = 3;
+                authError = '';
+                renderAuth();
+                if (loginPollTimer) clearInterval(loginPollTimer);
+                loginPollTimer = setInterval(async () => {
+                  try {
+                    const stRes = await fetch(apiEndpoint('login-status') + '?requestId=' + encodeURIComponent(pendingLoginReqId));
+                    const stData = await stRes.json();
+                    if (stData && stData.status === 'approved') {
+                      clearInterval(loginPollTimer);
+                      pendingLoginReqId = null;
+                      const u = pendingLoginUser;
+                      pendingLoginUser = null;
+                      finishLogin(u);
+                    } else if (stData && (stData.status === 'denied' || stData.status === 'expired')) {
+                      clearInterval(loginPollTimer);
+                      pendingLoginReqId = null;
+                      pendingLoginUser = null;
+                      authStep = 2;
+                      authError = stData.status === 'denied'
+                        ? 'Kirish rad etildi! Akkaunt egasi "No" tugmasini bosdi.'
+                        : 'Tasdiqlash vaqti tugadi. Qayta urinib ko‘ring.';
+                      renderAuth();
+                    }
+                  } catch (err) {}
+                }, 1500);
+              } else {
+                finishLogin(found);
+              }
+            });
+          });
+        }
+      }
+
+      function getActiveMessages() {
+        let arr = [];
+        if (activeTarget.type === 'room') {
+          arr = (state.roomMessages && state.roomMessages[activeTarget.id]) || [];
+        } else {
+          const key = getDmKey(currentUser.id, activeTarget.id);
+          arr = (state.dms && state.dms[key]) || [];
+        }
+        if (msgSearchQuery.trim()) {
+          const q = msgSearchQuery.trim().toLowerCase();
+          arr = arr.filter(m =>
+            (m.text && m.text.toLowerCase().includes(q)) ||
+            (m.senderName && m.senderName.toLowerCase().includes(q)) ||
+            (m.attachment && m.attachment.name && m.attachment.name.toLowerCase().includes(q))
+          );
+        }
+        return arr;
+      }
+
+      function buildSidebarHtml() {
+        const q = sidebarSearch.trim().toLowerCase();
+        const rooms = (state.rooms || []).filter(r => !q || r.name.toLowerCase().includes(q));
+        const classmates = USERS.filter(u => u.id !== currentUser.id && (!q || u.fullName.toLowerCase().includes(q) || u.login.toLowerCase().includes(q)));
+        const onlineCount = onlineIds.length;
+
+        return `
+          <div class="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white font-extrabold text-sm shrink-0">6-d</div>
+              <div class="min-w-0">
+                <div class="font-bold text-sm truncate">6-d Sinf Chat</div>
+                <div id="sse-status-pill" class="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                  <span class="w-2 h-2 rounded-full ${sseConnected ? 'bg-emerald-500' : 'bg-amber-400'}"></span>
+                  <span>${onlineCount} ta onlayn</span>
+                </div>
+              </div>
+            </div>
+            <button id="close-mobile-sidebar" class="lg:hidden p-1.5 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-800">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+
+          <div class="p-3 border-b border-slate-200 dark:border-slate-800">
+            <div class="relative">
+              <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input id="sidebar-search-input" type="text" value="${escapeHtml(sidebarSearch)}" placeholder="Guruh yoki sinfdosh qidirish..."
+                class="w-full pl-8 pr-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+          </div>
+
+          <div class="flex-1 overflow-y-auto p-3 space-y-5">
+            <div>
+              <div class="flex items-center justify-between px-2 mb-1.5">
+                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Guruhlar</span>
+                <button id="new-room-btn" class="text-[11px] font-semibold text-indigo-500 hover:text-indigo-400 flex items-center gap-0.5">+ Guruh</button>
+              </div>
+              <div class="space-y-1">
+                ${rooms.map(r => {
+                  const isActive = activeTarget.type === 'room' && activeTarget.id === r.id;
+                  const count = ((state.roomMessages && state.roomMessages[r.id]) || []).length;
+                  return `
+                    <button data-select-room="${escapeHtml(r.id)}" class="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-left text-sm transition ${isActive ? 'bg-indigo-600 text-white font-semibold shadow-sm' : 'hover:bg-slate-200/70 dark:hover:bg-slate-800/70 text-slate-700 dark:text-slate-300'}">
+                      <span class="truncate">${escapeHtml(r.name)}</span>
+                      <span class="text-[10px] px-1.5 py-0.5 rounded-full ${isActive ? 'bg-white/20 text-white' : 'bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400'}">${count}</span>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+
+            <div>
+              <div class="px-2 mb-1.5 flex items-center justify-between">
+                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Sinfdoshlar (DM)</span>
+                <span class="text-[10px] text-slate-400">${classmates.length}</span>
+              </div>
+              <div class="space-y-1">
+                ${classmates.map(u => {
+                  const isActive = activeTarget.type === 'dm' && activeTarget.id === u.id;
+                  const isOnline = onlineIds.includes(u.id);
+                  const unread = unreadCounts[u.id] || 0;
+                  return `
+                    <button data-select-dm="${escapeHtml(u.id)}" class="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-left text-sm transition ${isActive ? 'bg-indigo-600 text-white font-semibold shadow-sm' : 'hover:bg-slate-200/70 dark:hover:bg-slate-800/70 text-slate-700 dark:text-slate-300'}">
+                      <div class="flex items-center gap-2.5 min-w-0">
+                        <div class="relative shrink-0">
+                          <div class="w-7 h-7 rounded-full bg-gradient-to-br ${getAvatarGradient(u.id)} flex items-center justify-center text-[10px] font-bold text-white">
+                            ${escapeHtml(getUserInitials(u.fullName))}
+                          </div>
+                          <span class="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 ${isActive ? 'border-indigo-600' : 'border-white dark:border-slate-900'} ${isOnline ? 'bg-emerald-500' : 'bg-slate-400'}"></span>
+                        </div>
+                        <div class="min-w-0">
+                          <div class="truncate text-xs font-medium">${escapeHtml(u.fullName)}${u.role === 'admin' ? ' 👑' : ''}</div>
+                          <div class="text-[10px] ${isActive ? 'text-indigo-100' : 'text-slate-400'}">${isOnline ? 'Onlayn' : 'Oflayn'}</div>
+                        </div>
+                      </div>
+                      ${unread > 0 ? `<span class="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-bold">${unread}</span>` : ''}
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          </div>
+
+          <div class="p-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/80 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <div class="w-8 h-8 rounded-full bg-gradient-to-br ${getAvatarGradient(currentUser.id)} flex items-center justify-center text-xs font-bold text-white shrink-0">
+                ${escapeHtml(getUserInitials(currentUser.fullName))}
+              </div>
+              <div class="min-w-0">
+                <div class="text-xs font-bold truncate">${escapeHtml(currentUser.fullName)}</div>
+                <div class="text-[10px] text-emerald-500 font-medium">${currentUser.role === 'admin' ? 'Founder' : '6-d o‘quvchi'}</div>
+              </div>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button id="toggle-sfx-btn" title="Ovoz" class="p-1.5 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-800 text-xs">${sfxEnabled ? '🔊' : '🔇'}</button>
+              <button id="toggle-theme-btn" title="Mavzu" class="p-1.5 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-800 text-xs">${theme === 'dark' ? '☀️' : '🌙'}</button>
+              <button id="logout-btn" title="Chiqish" class="p-1.5 rounded-lg hover:bg-rose-500/20 text-rose-500">
+                <i data-lucide="log-out" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+        `;
+      }
+
+
+      function normalizeForAI(raw) {
+        const cyrMap = {
+          'а':'a','б':'b','в':'v','г':'g','д':'d','е':'e','ё':'yo','ж':'j','з':'z','и':'i','й':'y',
+          'к':'k','л':'l','м':'m','н':'n','о':'o','п':'p','р':'r','с':'s','т':'t','у':'u','ф':'f',
+          'х':'x','ц':'ts','ч':'ch','ш':'sh','щ':'sh','ъ':'','ы':'i','ь':'','э':'e','ю':'yu','я':'ya',
+          'ў':'o','қ':'q','ғ':'g','ҳ':'h'
+        };
+        let lower = String(raw || '').toLowerCase();
+        let mapped = '';
+        for (const ch of lower) {
+          mapped += cyrMap[ch] !== undefined ? cyrMap[ch] : ch;
+        }
+        mapped = mapped
+          .replace(/o['‘’`]/g, 'o')
+          .replace(/g['‘’`]/g, 'g')
+          .replace(/0/g, 'o')
+          .replace(/[1!|]/g, 'i')
+          .replace(/3/g, 'e')
+          .replace(/4/g, 'a')
+          .replace(/[@]/g, 'a')
+          .replace(/[$5]/g, 's')
+          .replace(/7/g, 't');
+        const spaced = mapped.replace(/[^a-z\s]/g, ' ').replace(/\s+/g, ' ').trim();
+        const squeezed = spaced.replace(/(.)\1{2,}/g, '$1$1');
+        const noSpace = mapped.replace(/[^a-z]/g, '').replace(/(.)\1{2,}/g, '$1');
+        return { spaced, squeezed, noSpace, rawLower: lower };
+      }
+
+      function analyzeLocalSemantics(text) {
+        if (!text || !text.trim()) return { flagged: false };
+        const { spaced, squeezed, noSpace, rawLower } = normalizeForAI(text);
+
+        // Benign negation check
+        const benignPhrases = ['yomon emas', 'yomon kormayman', 'ahmoq emas', 'axmoq emas', 'jinni emas'];
+        let cleanedSpaced = spaced;
+        for (const bp of benignPhrases) {
+          cleanedSpaced = cleanedSpaced.replace(new RegExp(bp, 'g'), '');
+        }
+        const cleanedNoSpace = cleanedSpaced.replace(/\s+/g, '');
+
+        const profanityRoots = [
+          'sik', 'skay', 'jalab', 'qotoq', 'qotaq', 'amcha', 'foxisha', 'fohisha', 'gandon',
+          'blya', 'blyad', 'suka', 'xuy', 'huy', 'pizd', 'ebat', 'yebat', 'pidor', 'mudak',
+          'fuck', 'shit', 'bitch', 'asshole', 'bastard', 'slut', 'whore', 'dick', 'pussy'
+        ];
+        for (const root of profanityRoots) {
+          const wordRe = new RegExp('\\b' + root, 'i');
+          if (wordRe.test(cleanedSpaced) || wordRe.test(squeezed) || cleanedNoSpace.includes(root)) {
+            return { flagged: true, category: 'So‘kinish / Behayo so‘z', reason: 'Nomaqbul yoki haqoratli so‘z aniqlandi' };
+          }
+        }
+
+        const insultPatterns = [
+          { re: /\b(ahmoq|axmoq|tentak|jinni|tupoy|galvars|kaltafahm|bechara|yaramas|iflos|harom|lanat|lanati|sharmanda|badbaxt|hayvon|eshak|chochqa|tovuqmiya|debil|durak|idiot|moron|stupid|loser|clown)\b/i, reason: 'Sinfdoshni kamsitish yoki haqorat qilish ma’nosi' },
+          { re: /(kallang|miyang|boshing)\s*(ishlamaydi|yoq|bosh|chirigan)/i, reason: 'Aqliy kamsitish va haqorat ma’nosi' },
+          { re: /\b(sen|san|siz)\s+(mol|it|eshak|ahmoq|axmoq|jinni|tupoy|nol|hech kim)/i, reason: 'Shaxsiyatga qaratilgan haqorat' },
+          { re: /\b(basharang|afting|turqing)\s*(qursin|yomon|xunuk)/i, reason: 'Tashqi ko‘rinishni kamsitish' }
+        ];
+        for (const pat of insultPatterns) {
+          if (pat.re.test(cleanedSpaced) || pat.re.test(squeezed)) {
+            return { flagged: true, category: 'Haqorat / Kamsitish', reason: pat.reason };
+          }
+        }
+
+        const threatPatterns = [
+          { re: /(olib ket|oldiraman|oldirib|kaltaklayman|sindiraman|kozingni oyaman|yoqol|yoq bol|zahar ich|sdoxni|ubyu|kill yourself|kys)/i, reason: 'Tahdid yoki zarar yetkazish ma’nosi' },
+          { re: /\b(uraman|tepaman|soyam|boynini uzaman)\b/i, reason: 'Jismoniy tahdid ma’nosi' }
+        ];
+        for (const pat of threatPatterns) {
+          if (pat.re.test(cleanedSpaced) || pat.re.test(squeezed) || cleanedNoSpace.includes('oldiraman') || cleanedNoSpace.includes('olibket')) {
+            return { flagged: true, category: 'Tahdid / Zo‘ravonlik', reason: pat.reason };
+          }
+        }
+
+        // Masked profanity like s*k, f**k, b***h
+        if (/\b[a-z]{1,2}[*@#]{2,}[a-z]{0,2}\b/i.test(rawLower)) {
+          return { flagged: true, category: 'Yashirin so‘kinish', reason: 'Belgilar bilan yashirilgan nomaqbul so‘z' };
+        }
+
+        return { flagged: false };
+      }
+
+      async function analyzeWithGeminiAI(text) {
+        const key = (state.geminiApiKey || safeLSGet(GEMINI_KEY_STORAGE, '') || '').trim();
+        if (!key || !text || text.trim().length < 2) return { flagged: false };
+        try {
+          const endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=' + encodeURIComponent(key);
+          const prompt = `Sen maktabning 6-sinf chat moderatori AI san. Quyidagi xabarni MA'NOSI, konteksti, kinoyasi va yashirin ma'nosi bo'yicha tekshir (o'zbek, rus va ingliz tillarida).
+Agar xabarda haqorat, so'kinish, kamsitish, tahdid, bulling yoki behayo ma'no bo'lsa flagged: true qaytar. Oddiy hazil, salomlashish, dars muhokamasi bo'lsa flagged: false qaytar.
+Faqat JSON qaytar: {"flagged": true/false, "category": "qisqa toifa", "reason": "o'zbekcha qisqa sabab"}
+Xabar: ${JSON.stringify(text)}`;
+
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: prompt }] }],
+              generationConfig: { temperature: 0.1, maxOutputTokens: 150 }
+            })
+          });
+          if (!res.ok) return { flagged: false };
+          const data = await res.json();
+          const rawOut = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+          const jsonMatch = rawOut.match(/\{[\s\S]*\}/);
+          if (!jsonMatch) return { flagged: false };
+          const parsed = JSON.parse(jsonMatch[0]);
+          return {
+            flagged: !!parsed.flagged,
+            category: parsed.category || 'AI Ma’no Tekshiruvi',
+            reason: parsed.reason || 'Xabar mazmuni sinf qoidalariga zid deb topildi'
+          };
+        } catch (e) {
+          return { flagged: false };
+        }
+      }
+
+      async function logAiModeration(senderName, text, category, reason, targetLabel) {
+        const entry = {
+          id: 'ailog_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          senderName,
+          text: String(text || '').slice(0, 160),
+          category,
+          reason,
+          targetLabel,
+          time: formatTime(Date.now()),
+          ts: Date.now()
+        };
+        if (!Array.isArray(state.aiLogs)) state.aiLogs = [];
+        state.aiLogs.unshift(entry);
+        if (state.aiLogs.length > 100) state.aiLogs = state.aiLogs.slice(0, 100);
+        safeLSSet(STATE_KEY, state);
+        await apiPost('ai-log', { entry });
+      }
+
+      function buildHeaderHtml() {
+        let title = '';
+        let subtitle = '';
+        if (activeTarget.type === 'room') {
+          const room = (state.rooms || []).find(r => r.id === activeTarget.id) || { name: '#' + activeTarget.id, desc: '' };
+          title = room.name;
+          subtitle = room.desc || 'Sinf guruh chati';
+        } else {
+          const peer = USERS.find(u => u.id === activeTarget.id);
+          const isOnline = onlineIds.includes(activeTarget.id);
+          title = peer ? peer.fullName : 'Sinfdosh';
+          subtitle = isOnline ? '🟢 Hozir onlayn — 1v1 shaxsiy chat' : '⚫ Oflayn — xabar kirganda yetib boradi';
+        }
+
+        const isAdmin = currentUser && currentUser.role === 'admin';
+
+        return `
+          <div class="flex items-center gap-3 min-w-0">
+            <button id="open-mobile-sidebar" class="lg:hidden p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700">
+              <i data-lucide="menu" class="w-4 h-4"></i>
+            </button>
+            <div class="min-w-0">
+              <h2 class="font-bold text-base truncate">${escapeHtml(title)}</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400 truncate">${escapeHtml(subtitle)}</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button id="ai-mod-btn" title="AI Tekshiruvi" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1 transition ${state.aiModerationEnabled ? 'bg-emerald-500/15 text-emerald-500 hover:bg-emerald-500/25' : 'bg-slate-200 dark:bg-slate-800 text-slate-400'}">
+              <span>🛡️</span>
+              <span class="hidden sm:inline">${state.aiModerationEnabled ? 'AI Faol' : 'AI O‘chiq'}</span>
+            </button>
+            <button id="toggle-search-btn" title="Xabar qidirish" class="p-2 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 ${showSearchBar ? 'bg-indigo-500/20 text-indigo-400' : ''}">
+              <i data-lucide="search" class="w-4 h-4"></i>
+            </button>
+            ${isAdmin ? `
+              <button id="admin-accounts-btn" title="O‘quvchilar akkauntiga kirish" class="px-2.5 py-1.5 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-400 text-xs font-semibold">👥 Akkauntlar</button>
+              <button id="clear-room-btn" title="Joriy xonani tozalash" class="px-2.5 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-500 text-xs font-semibold">🧹 Tozalash</button>
+              <button id="wipe-all-btn" title="Barcha chatlarni tozalash" class="px-2.5 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-500 text-xs font-semibold">⚠️ Hammasi</button>
+            ` : ''}
+          </div>
+        `;
+      }
+
+      function buildMessagesHtml() {
+        const msgs = getActiveMessages();
+        if (!msgs.length) {
+          return `
+            <div class="h-full flex flex-col items-center justify-center text-center p-8 opacity-75">
+              <div class="w-14 h-14 rounded-2xl bg-indigo-500/15 text-indigo-500 flex items-center justify-center mb-3">
+                <i data-lucide="message-circle" class="w-7 h-7"></i>
+              </div>
+              <p class="font-semibold text-sm">Hozircha xabarlar yo‘q</p>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Birinchi bo‘lib salom yo‘llang!</p>
+            </div>
+          `;
+        }
+
+        const isAdmin = currentUser && currentUser.role === 'admin';
+        const emojis = ['❤️', '👍', '😂', '🔥'];
+
+        return msgs.map(m => {
+          const isMe = m.userId === currentUser.id;
+          const reactions = m.reactions || {};
+          const att = m.attachment;
+
+          return `
+            <div class="msg-enter group flex gap-2.5 ${isMe ? 'flex-row-reverse' : ''}">
+              <div class="w-8 h-8 rounded-full bg-gradient-to-br ${getAvatarGradient(m.userId)} flex items-center justify-center text-[11px] font-bold text-white shrink-0 mt-1">
+                ${escapeHtml(getUserInitials(m.senderName))}
+              </div>
+              <div class="max-w-[82%] sm:max-w-[70%] flex flex-col ${isMe ? 'items-end' : 'items-start'}">
+                <div class="flex items-center gap-2 mb-1 px-1">
+                  <span class="text-xs font-semibold ${m.role === 'admin' ? 'text-amber-500' : 'text-slate-600 dark:text-slate-300'}">
+                    ${escapeHtml(m.senderName)}${m.role === 'admin' ? ' 👑' : ''}
+                  </span>
+                  <span class="text-[10px] text-slate-400">${escapeHtml(m.time || formatTime(m.ts))}</span>
+                </div>
+
+                <div class="relative rounded-2xl px-3.5 py-2.5 shadow-sm ${isMe ? 'bg-indigo-600 text-white rounded-tr-sm' : 'bg-white dark:bg-slate-800/95 border border-slate-200 dark:border-slate-700/80 rounded-tl-sm'}">
+                  ${m.replyTo ? `
+                    <div class="mb-2 px-2.5 py-1.5 rounded-lg text-xs border-l-2 ${isMe ? 'bg-indigo-700/70 border-indigo-200 text-indigo-100' : 'bg-slate-100 dark:bg-slate-900/70 border-indigo-500 text-slate-600 dark:text-slate-300'}">
+                      <div class="font-bold text-[10px]">${escapeHtml(m.replyTo.senderName)}</div>
+                      <div class="truncate max-w-xs">${escapeHtml(m.replyTo.text || '📎 Fayl')}</div>
+                    </div>
+                  ` : ''}
+
+                  ${att ? `
+                    <div class="mb-2">
+                      ${att.kind === 'image' ? `
+                        <img src="${att.dataUrl}" alt="${escapeHtml(att.name)}" data-lightbox-src="${att.dataUrl}" data-lightbox-name="${escapeHtml(att.name)}"
+                          class="max-h-64 rounded-xl cursor-pointer object-cover border border-white/10 hover:opacity-95 transition" />
+                      ` : att.kind === 'audio' ? `
+                        <audio controls src="${att.dataUrl}" class="max-w-full h-9"></audio>
+                      ` : `
+                        <a href="${att.dataUrl}" download="${escapeHtml(att.name)}"
+                          class="flex items-center gap-2.5 px-3 py-2 rounded-xl ${isMe ? 'bg-indigo-700/80 hover:bg-indigo-700 text-white' : 'bg-slate-100 dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-700'} transition">
+                          <i data-lucide="file-text" class="w-4 h-4 shrink-0"></i>
+                          <div class="min-w-0">
+                            <div class="text-xs font-semibold truncate max-w-[180px]">${escapeHtml(att.name)}</div>
+                            <div class="text-[10px] opacity-75">${formatBytes(att.size)} · Yuklab olish</div>
+                          </div>
+                        </a>
+                      `}
+                    </div>
+                  ` : ''}
+
+                  ${m.text ? `<div class="text-sm whitespace-pre-wrap break-words leading-relaxed">${escapeHtml(m.text)}</div>` : ''}
+                </div>
+
+                <div class="flex items-center flex-wrap gap-1 mt-1 px-1">
+                  ${emojis.map(em => {
+                    const users = reactions[em] || [];
+                    const reacted = users.includes(currentUser.id);
+                    if (!users.length) return '';
+                    return `
+                      <button data-react-msg="${escapeHtml(m.id)}" data-react-emoji="${em}"
+                        class="px-1.5 py-0.5 rounded-full text-[11px] border transition ${reacted ? 'bg-indigo-500/20 border-indigo-500/50 text-indigo-400 font-semibold' : 'bg-slate-200/70 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300'}">
+                        ${em} ${users.length}
+                      </button>
+                    `;
+                  }).join('')}
+
+                  <div class="opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition flex items-center gap-0.5 ml-1">
+                    ${emojis.map(em => `
+                      <button data-react-msg="${escapeHtml(m.id)}" data-react-emoji="${em}" title="${em}"
+                        class="px-1 py-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-xs">${em}</button>
+                    `).join('')}
+                    <button data-reply-msg="${escapeHtml(m.id)}" title="Javob berish"
+                      class="px-1.5 py-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-xs text-slate-500 dark:text-slate-400">↩️</button>
+                    ${isAdmin ? `
+                      <button data-delete-msg="${escapeHtml(m.id)}" title="O‘chirish"
+                        class="px-1.5 py-0.5 rounded hover:bg-rose-500/20 text-xs text-rose-500">🗑️</button>
+                    ` : ''}
+                  </div>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      function renderStatusPill() {
+        const pill = document.getElementById('sse-status-pill');
+        if (pill) {
+          pill.innerHTML = `
+            <span class="w-2 h-2 rounded-full ${sseConnected ? 'bg-emerald-500' : 'bg-amber-400'}"></span>
+            <span>${onlineIds.length} ta onlayn</span>
+          `;
+        }
+      }
+
+      function renderSidebarOnly() {
+        const el = document.getElementById('sidebar-panel');
+        if (!el) return;
+        el.innerHTML = buildSidebarHtml();
+        bindSidebarEvents();
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function renderHeaderOnly() {
+        const el = document.getElementById('chat-header');
+        if (!el) return;
+        el.innerHTML = buildHeaderHtml();
+        bindHeaderEvents();
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function renderMessagesOnly(scrollToBottom) {
+        const feed = document.getElementById('chat-feed');
+        if (!feed) return;
+        feed.innerHTML = buildMessagesHtml();
+        bindMessageEvents();
+        if (window.lucide) lucide.createIcons();
+        if (scrollToBottom) feed.scrollTop = feed.scrollHeight;
+      }
+
+      function renderComposerMeta() {
+        const meta = document.getElementById('composer-meta');
+        if (!meta) return;
+        let html = '';
+        if (replyTo) {
+          html += `
+            <div class="flex items-center justify-between px-3 py-1.5 rounded-xl bg-indigo-500/10 border border-indigo-500/30 text-xs">
+              <div class="truncate"><span class="font-bold text-indigo-400">↩️ ${escapeHtml(replyTo.senderName)}:</span> ${escapeHtml(replyTo.text || '📎 Fayl')}</div>
+              <button id="cancel-reply-btn" class="text-slate-400 hover:text-rose-400 ml-2 font-bold">✕</button>
+            </div>
+          `;
+        }
+        if (pendingAttachment) {
+          html += `
+            <div class="flex items-center justify-between px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs">
+              <div class="truncate"><span class="font-bold text-emerald-400">📎 Biriktirildi:</span> ${escapeHtml(pendingAttachment.name)} (${formatBytes(pendingAttachment.size)})</div>
+              <button id="cancel-attach-btn" class="text-slate-400 hover:text-rose-400 ml-2 font-bold">✕</button>
+            </div>
+          `;
+        }
+        meta.innerHTML = html;
+        meta.classList.toggle('hidden', !html);
+        const cr = document.getElementById('cancel-reply-btn');
+        if (cr) cr.onclick = () => { replyTo = null; renderComposerMeta(); };
+        const ca = document.getElementById('cancel-attach-btn');
+        if (ca) ca.onclick = () => { pendingAttachment = null; renderComposerMeta(); };
+      }
+
+      function render() {
+        if (!currentUser) {
+          renderAuth();
+          return;
+        }
+        const app = document.getElementById('app');
+        app.innerHTML = `
+          <div class="h-screen flex overflow-hidden relative">
+            ${mobileSidebarOpen ? `<div id="mobile-backdrop" class="fixed inset-0 bg-black/50 z-30 lg:hidden"></div>` : ''}
+            <aside id="sidebar-panel" class="${mobileSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'} fixed lg:static inset-y-0 left-0 z-40 w-72 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col transition-transform duration-200">
+              ${buildSidebarHtml()}
+            </aside>
+
+            <main id="chat-dropzone" class="flex-1 flex flex-col min-w-0 bg-slate-50 dark:bg-slate-950 relative">
+              ${impersonatingAdmin ? `
+                <div class="px-4 py-2 bg-amber-500/15 border-b border-amber-500/30 flex items-center justify-between gap-2 text-xs">
+                  <span class="font-semibold text-amber-400">👑 Admin rejimida: <strong>${escapeHtml(currentUser.fullName)}</strong> akkauntidasiz</span>
+                  <button id="return-admin-btn" class="px-3 py-1 rounded-lg bg-amber-500 text-slate-950 font-bold hover:bg-amber-400 transition">← Admin ga qaytish</button>
+                </div>
+              ` : ''}
+              <header id="chat-header" class="px-4 py-3 bg-white/90 dark:bg-slate-900/90 border-b border-slate-200 dark:border-slate-800 backdrop-blur flex items-center justify-between gap-3">
+                ${buildHeaderHtml()}
+              </header>
+
+              ${showSearchBar ? `
+                <div class="px-4 py-2 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center gap-2">
+                  <i data-lucide="search" class="w-4 h-4 text-slate-400"></i>
+                  <input id="msg-search-input" type="text" value="${escapeHtml(msgSearchQuery)}" placeholder="Joriy chatda xabar qidirish..."
+                    class="flex-1 bg-transparent text-sm focus:outline-none" />
+                  ${msgSearchQuery ? `<button id="clear-msg-search" class="text-xs text-slate-400 hover:text-slate-200">Tozalash</button>` : ''}
+                </div>
+              ` : ''}
+
+              <div id="chat-feed" class="flex-1 overflow-y-auto p-4 space-y-3">
+                ${buildMessagesHtml()}
+              </div>
+
+              <div id="drop-overlay" class="hidden absolute inset-0 bg-indigo-600/20 border-2 border-dashed border-indigo-400 z-20 flex items-center justify-center pointer-events-none backdrop-blur-sm">
+                <div class="px-6 py-4 rounded-2xl bg-slate-900/90 text-white font-semibold text-sm shadow-xl">📎 Faylni shu yerga tashlang</div>
+              </div>
+
+              <footer class="p-3 sm:p-4 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 space-y-2">
+                <div id="composer-meta" class="hidden space-y-1.5"></div>
+                <div id="voice-bar" class="hidden items-center justify-between px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-500/30 text-xs text-rose-400">
+                  <div class="flex items-center gap-2 font-semibold">
+                    <span class="w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse"></span>
+                    <span>Ovoz yozilmoqda: <span id="voice-timer">00:00</span></span>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <button id="cancel-voice-btn" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-200">Bekor qilish</button>
+                    <button id="send-voice-btn" type="button" class="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-semibold">Yuborish</button>
+                  </div>
+                </div>
+                <form id="composer-form" class="flex items-end gap-2">
+                  <input id="file-attach-input" type="file" class="hidden" />
+                  <button id="attach-btn" type="button" title="Rasm yoki fayl biriktirish"
+                    class="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 shrink-0 transition">
+                    <i data-lucide="paperclip" class="w-5 h-5"></i>
+                  </button>
+                  <button id="voice-btn" type="button" title="Ovozli xabar"
+                    class="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 shrink-0 transition">
+                    <i data-lucide="mic" class="w-5 h-5"></i>
+                  </button>
+                  <textarea id="msg-input" rows="1" placeholder="Xabar yozing... (Ctrl+V rasm qo‘yish)"
+                    class="flex-1 max-h-32 px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm resize-none"></textarea>
+                  <button type="submit" title="Yuborish"
+                    class="p-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm shrink-0 shadow-md shadow-indigo-600/20 transition flex items-center gap-1.5">
+                    <i data-lucide="send" class="w-4 h-4"></i>
+                    <span class="hidden sm:inline">Yuborish</span>
+                  </button>
+                </form>
+              </footer>
+            </main>
+          </div>
+        `;
+
+        bindSidebarEvents();
+        bindHeaderEvents();
+        bindMessageEvents();
+        bindComposerEvents();
+        renderComposerMeta();
+
+        const feed = document.getElementById('chat-feed');
+        if (feed) feed.scrollTop = feed.scrollHeight;
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function bindSidebarEvents() {
+        const backdrop = document.getElementById('mobile-backdrop');
+        if (backdrop) backdrop.onclick = () => { mobileSidebarOpen = false; render(); };
+
+        const closeBtn = document.getElementById('close-mobile-sidebar');
+        if (closeBtn) closeBtn.onclick = () => { mobileSidebarOpen = false; render(); };
+
+        const sInput = document.getElementById('sidebar-search-input');
+        if (sInput) {
+          sInput.oninput = (e) => {
+            sidebarSearch = e.target.value;
+            renderSidebarOnly();
+            const again = document.getElementById('sidebar-search-input');
+            if (again) {
+              again.focus();
+              again.setSelectionRange(again.value.length, again.value.length);
+            }
+          };
+        }
+
+        document.querySelectorAll('[data-select-room]').forEach(btn => {
+          btn.onclick = () => {
+            activeTarget = { type: 'room', id: btn.getAttribute('data-select-room') };
+            mobileSidebarOpen = false;
+            replyTo = null;
+            render();
+          };
+        });
+
+        document.querySelectorAll('[data-select-dm]').forEach(btn => {
+          btn.onclick = () => {
+            const uid = btn.getAttribute('data-select-dm');
+            activeTarget = { type: 'dm', id: uid };
+            unreadCounts[uid] = 0;
+            safeLSSet(UNREAD_KEY, unreadCounts);
+            mobileSidebarOpen = false;
+            replyTo = null;
+            render();
+          };
+        });
+
+        const newRoomBtn = document.getElementById('new-room-btn');
+        if (newRoomBtn) newRoomBtn.onclick = openNewRoomModal;
+
+        const sfxBtn = document.getElementById('toggle-sfx-btn');
+        if (sfxBtn) sfxBtn.onclick = () => {
+          sfxEnabled = !sfxEnabled;
+          safeLSSet(SFX_KEY, sfxEnabled);
+          renderSidebarOnly();
+          showToast(sfxEnabled ? 'Ovozli bildirishnoma yoqildi' : 'Ovoz o‘chirildi');
+        };
+
+        const themeBtn = document.getElementById('toggle-theme-btn');
+        if (themeBtn) themeBtn.onclick = () => {
+          theme = theme === 'dark' ? 'light' : 'dark';
+          safeLSSet(THEME_KEY, theme);
+          applyTheme();
+          render();
+        };
+
+        const logoutBtn = document.getElementById('logout-btn');
+        if (logoutBtn) logoutBtn.onclick = () => {
+          if (currentUser) apiPost('presence', { userId: currentUser.id, offline: true });
+          if (eventSource) { try { eventSource.close(); } catch (e) {} }
+          if (presenceTimer) clearInterval(presenceTimer);
+          currentUser = null;
+          impersonatingAdmin = false;
+          safeLSSet(IMPERSONATE_KEY, false);
+          safeLSSet(SESSION_KEY, null);
+          authStep = 1;
+          render();
+        };
+      }
+
+      function bindHeaderEvents() {
+        const openBtn = document.getElementById('open-mobile-sidebar');
+        if (openBtn) openBtn.onclick = () => { mobileSidebarOpen = true; render(); };
+
+        const aiBtn = document.getElementById('ai-mod-btn');
+        if (aiBtn) aiBtn.onclick = () => {
+          if (currentUser && currentUser.role === 'admin') {
+            openAiModModal();
+          } else {
+            showToast(state.aiModerationEnabled ? '🛡️ AI Tekshiruvi faol: yomon so‘zlar va haqoratli ma’nolar avtomatik o‘chiriladi.' : 'AI Tekshiruvi hozircha o‘chirilgan.', 'info');
+          }
+        };
+
+        const searchBtn = document.getElementById('toggle-search-btn');
+        if (searchBtn) searchBtn.onclick = () => {
+          showSearchBar = !showSearchBar;
+          if (!showSearchBar) msgSearchQuery = '';
+          render();
+          if (showSearchBar) {
+            const inp = document.getElementById('msg-search-input');
+            if (inp) inp.focus();
+          }
+        };
+
+        const msgSearchInp = document.getElementById('msg-search-input');
+        if (msgSearchInp) msgSearchInp.oninput = (e) => {
+          msgSearchQuery = e.target.value;
+          renderMessagesOnly(false);
+        };
+
+        const clearSearch = document.getElementById('clear-msg-search');
+        if (clearSearch) clearSearch.onclick = () => {
+          msgSearchQuery = '';
+          render();
+        };
+
+        const accBtn = document.getElementById('admin-accounts-btn');
+        if (accBtn) accBtn.onclick = openAdminAccountsModal;
+
+        const retAdminBtn = document.getElementById('return-admin-btn');
+        if (retAdminBtn) retAdminBtn.onclick = () => {
+          const adminUser = USERS.find(u => u.id === 'u1');
+          if (adminUser) {
+            currentUser = adminUser;
+            impersonatingAdmin = false;
+            safeLSSet(IMPERSONATE_KEY, false);
+            safeLSSet(SESSION_KEY, currentUser);
+            connectRealtime();
+            render();
+            showToast('Admin (Founder) hisobiga qaytdingiz', 'success');
+          }
+        };
+
+        const clearRoomBtn = document.getElementById('clear-room-btn');
+        if (clearRoomBtn) clearRoomBtn.onclick = () => {
+          openConfirmModal('Joriy xonani tozalash', 'Ushbu chatdagi barcha xabarlar o‘chirilsinmi?', async () => {
+            const key = activeTarget.type === 'room' ? activeTarget.id : getDmKey(currentUser.id, activeTarget.id);
+            if (activeTarget.type === 'room') state.roomMessages[key] = [];
+            else state.dms[key] = [];
+            safeLSSet(STATE_KEY, state);
+            if (!currentUser || currentUser.role !== 'admin') { showToast('Faqat Admin xabarlarni o‘chirishi mumkin!', 'error'); return; }
+            await apiPost('clear-room', { targetType: activeTarget.type, targetKey: key, userId: currentUser.id });
+            renderMessagesOnly(false);
+            showToast('Xona tozalandi', 'success');
+          });
+        };
+
+        const wipeBtn = document.getElementById('wipe-all-btn');
+        if (wipeBtn) wipeBtn.onclick = () => {
+          openConfirmModal('Barcha chatlarni tozalash', 'Barcha guruhlar va shaxsiy DM xabarlari butunlay o‘chirilsinmi?', async () => {
+            state = defaultState();
+            state.roomMessages.umumiy = [];
+            safeLSSet(STATE_KEY, state);
+            if (!currentUser || currentUser.role !== 'admin') { showToast('Faqat Admin xabarlarni o‘chirishi mumkin!', 'error'); return; }
+            await apiPost('wipe-all', { userId: currentUser.id });
+            render();
+            showToast('Barcha chatlar tozalandi', 'success');
+          });
+        };
+      }
+
+      function bindMessageEvents() {
+        document.querySelectorAll('[data-lightbox-src]').forEach(img => {
+          img.onclick = () => openLightbox(img.getAttribute('data-lightbox-src'), img.getAttribute('data-lightbox-name'));
+        });
+
+        document.querySelectorAll('[data-react-msg]').forEach(btn => {
+          btn.onclick = async () => {
+            const msgId = btn.getAttribute('data-react-msg');
+            const emoji = btn.getAttribute('data-react-emoji');
+            const targetKey = activeTarget.type === 'room' ? activeTarget.id : getDmKey(currentUser.id, activeTarget.id);
+            const list = activeTarget.type === 'room' ? (state.roomMessages[targetKey] || []) : (state.dms[targetKey] || []);
+            const msg = list.find(m => m.id === msgId);
+            if (!msg) return;
+            if (!msg.reactions) msg.reactions = {};
+            if (!Array.isArray(msg.reactions[emoji])) msg.reactions[emoji] = [];
+            const idx = msg.reactions[emoji].indexOf(currentUser.id);
+            if (idx >= 0) msg.reactions[emoji].splice(idx, 1);
+            else msg.reactions[emoji].push(currentUser.id);
+            safeLSSet(STATE_KEY, state);
+            renderMessagesOnly(false);
+            await apiPost('react', { targetType: activeTarget.type, targetKey, msgId, emoji, userId: currentUser.id });
+          };
+        });
+
+        document.querySelectorAll('[data-reply-msg]').forEach(btn => {
+          btn.onclick = () => {
+            const msgId = btn.getAttribute('data-reply-msg');
+            const targetKey = activeTarget.type === 'room' ? activeTarget.id : getDmKey(currentUser.id, activeTarget.id);
+            const list = activeTarget.type === 'room' ? (state.roomMessages[targetKey] || []) : (state.dms[targetKey] || []);
+            const msg = list.find(m => m.id === msgId);
+            if (msg) {
+              replyTo = { id: msg.id, senderName: msg.senderName, text: msg.text || (msg.attachment ? msg.attachment.name : '') };
+              renderComposerMeta();
+              const inp = document.getElementById('msg-input');
+              if (inp) inp.focus();
+            }
+          };
+        });
+
+        document.querySelectorAll('[data-delete-msg]').forEach(btn => {
+          btn.onclick = async () => {
+            if (!currentUser || currentUser.role !== 'admin') {
+              showToast('Faqat Admin xabarlarni o‘chirishi mumkin!', 'error');
+              return;
+            }
+            const msgId = btn.getAttribute('data-delete-msg');
+            const targetKey = activeTarget.type === 'room' ? activeTarget.id : getDmKey(currentUser.id, activeTarget.id);
+            if (activeTarget.type === 'room') {
+              state.roomMessages[targetKey] = (state.roomMessages[targetKey] || []).filter(m => m.id !== msgId);
+            } else {
+              state.dms[targetKey] = (state.dms[targetKey] || []).filter(m => m.id !== msgId);
+            }
+            safeLSSet(STATE_KEY, state);
+            renderMessagesOnly(false);
+            await apiPost('delete-msg', { targetType: activeTarget.type, targetKey, msgId, userId: currentUser.id });
+            showToast('Xabar o‘chirildi');
+          };
+        });
+      }
+
+      function handleFileSelection(file) {
+        if (!file) return;
+        if (file.size > 15 * 1024 * 1024) {
+          showToast('Fayl hajmi 15 MB dan oshmasligi kerak', 'error');
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+          const isImg = file.type.startsWith('image/');
+          const isAud = file.type.startsWith('audio/');
+          pendingAttachment = {
+            name: file.name || 'fayl',
+            size: file.size,
+            mime: file.type,
+            kind: isImg ? 'image' : isAud ? 'audio' : 'file',
+            dataUrl: reader.result
+          };
+          renderComposerMeta();
+        };
+        reader.readAsDataURL(file);
+      }
+
+      async function sendMessage() {
+        const inp = document.getElementById('msg-input');
+        const text = inp ? inp.value.trim() : '';
+        if (!text && !pendingAttachment) return;
+
+        const targetLabel = activeTarget.type === 'room'
+          ? ((state.rooms.find(r => r.id === activeTarget.id) || {}).name || activeTarget.id)
+          : ('DM: ' + ((USERS.find(u => u.id === activeTarget.id) || {}).fullName || activeTarget.id));
+
+        if (state.aiModerationEnabled && text) {
+          const localRes = analyzeLocalSemantics(text);
+          if (localRes.flagged) {
+            if (inp) inp.value = '';
+            showToast(`🛡️ AI Tekshiruvi xabarni o‘chirdi (${localRes.category}): ${localRes.reason}`, 'error');
+            logAiModeration(currentUser.fullName, text, localRes.category, localRes.reason, targetLabel);
+            return;
+          }
+        }
+
+        const now = Date.now();
+        const msg = {
+          id: 'm_' + now + '_' + Math.random().toString(36).slice(2, 7),
+          userId: currentUser.id,
+          senderName: currentUser.fullName,
+          role: currentUser.role,
+          text,
+          ts: now,
+          time: formatTime(now),
+          reactions: {}
+        };
+        if (replyTo) msg.replyTo = replyTo;
+        if (pendingAttachment) msg.attachment = pendingAttachment;
+
+        if (inp) inp.value = '';
+        replyTo = null;
+        pendingAttachment = null;
+        renderComposerMeta();
+
+        if (activeTarget.type === 'room') {
+          if (!state.roomMessages[activeTarget.id]) state.roomMessages[activeTarget.id] = [];
+          state.roomMessages[activeTarget.id].push(msg);
+          safeLSSet(STATE_KEY, state);
+          renderMessagesOnly(true);
+          playSfx('send');
+          await apiPost('room-msg', { roomId: activeTarget.id, msg });
+        } else {
+          const dmKey = getDmKey(currentUser.id, activeTarget.id);
+          if (!state.dms[dmKey]) state.dms[dmKey] = [];
+          state.dms[dmKey].push(msg);
+          safeLSSet(STATE_KEY, state);
+          renderMessagesOnly(true);
+          playSfx('send');
+          await apiPost('dm', { dmKey, msg });
+        }
+
+        if (state.aiModerationEnabled && text) {
+          const capturedTarget = { type: activeTarget.type, id: activeTarget.id };
+          const capturedKey = capturedTarget.type === 'room' ? capturedTarget.id : getDmKey(currentUser.id, capturedTarget.id);
+          analyzeWithGeminiAI(text).then(async (aiRes) => {
+            if (aiRes && aiRes.flagged) {
+              if (capturedTarget.type === 'room') {
+                state.roomMessages[capturedKey] = (state.roomMessages[capturedKey] || []).filter(m => m.id !== msg.id);
+              } else {
+                state.dms[capturedKey] = (state.dms[capturedKey] || []).filter(m => m.id !== msg.id);
+              }
+              safeLSSet(STATE_KEY, state);
+              renderMessagesOnly(false);
+              await apiPost('delete-msg', { targetType: capturedTarget.type, targetKey: capturedKey, msgId: msg.id, aiModerated: true });
+              await logAiModeration(currentUser.fullName, text, aiRes.category, aiRes.reason, targetLabel);
+              showToast(`🛡️ AI Ma’no Tekshiruvi xabarni o‘chirdi: ${aiRes.reason}`, 'error');
+            }
+          });
+        }
+      }
+
+      function bindComposerEvents() {
+        const form = document.getElementById('composer-form');
+        if (form) form.onsubmit = (e) => { e.preventDefault(); sendMessage(); };
+
+        const inp = document.getElementById('msg-input');
+        if (inp) {
+          inp.onkeydown = (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault();
+              sendMessage();
+            }
+          };
+          inp.onpaste = (e) => {
+            const items = (e.clipboardData || {}).items || [];
+            for (const item of items) {
+              if (item.type && item.type.startsWith('image/')) {
+                const file = item.getAsFile();
+                if (file) handleFileSelection(file);
+              }
+            }
+          };
+        }
+
+        const attachBtn = document.getElementById('attach-btn');
+        const fileInp = document.getElementById('file-attach-input');
+        if (attachBtn && fileInp) {
+          attachBtn.onclick = () => fileInp.click();
+          fileInp.onchange = (e) => {
+            if (e.target.files && e.target.files[0]) handleFileSelection(e.target.files[0]);
+            fileInp.value = '';
+          };
+        }
+
+        const dropzone = document.getElementById('chat-dropzone');
+        const overlay = document.getElementById('drop-overlay');
+        if (dropzone && overlay) {
+          dropzone.ondragover = (e) => { e.preventDefault(); overlay.classList.remove('hidden'); };
+          dropzone.ondragleave = () => { overlay.classList.add('hidden'); };
+          dropzone.ondrop = (e) => {
+            e.preventDefault();
+            overlay.classList.add('hidden');
+            if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
+              handleFileSelection(e.dataTransfer.files[0]);
+            }
+          };
+        }
+
+        const voiceBtn = document.getElementById('voice-btn');
+        const voiceBar = document.getElementById('voice-bar');
+        const cancelVoice = document.getElementById('cancel-voice-btn');
+        const sendVoice = document.getElementById('send-voice-btn');
+        const timerEl = document.getElementById('voice-timer');
+
+        function stopRecordingCleanup() {
+          isRecording = false;
+          if (recordTimer) clearInterval(recordTimer);
+          if (voiceBar) { voiceBar.classList.add('hidden'); voiceBar.classList.remove('flex'); }
+          if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+            try { mediaRecorder.stream.getTracks().forEach(t => t.stop()); } catch (e) {}
+          }
+        }
+
+        if (voiceBtn) {
+          voiceBtn.onclick = async () => {
+            if (isRecording) return;
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+              showToast('Brauzerda mikrofon qo‘llab-quvvatlanmaydi', 'error');
+              return;
+            }
+            try {
+              const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+              audioChunks = [];
+              mediaRecorder = new MediaRecorder(stream);
+              mediaRecorder.ondataavailable = (ev) => { if (ev.data.size > 0) audioChunks.push(ev.data); };
+              mediaRecorder.start();
+              isRecording = true;
+              recordSeconds = 0;
+              if (timerEl) timerEl.textContent = '00:00';
+              if (voiceBar) { voiceBar.classList.remove('hidden'); voiceBar.classList.add('flex'); }
+              recordTimer = setInterval(() => {
+                recordSeconds++;
+                const mm = String(Math.floor(recordSeconds / 60)).padStart(2, '0');
+                const ss = String(recordSeconds % 60).padStart(2, '0');
+                if (timerEl) timerEl.textContent = `${mm}:${ss}`;
+              }, 1000);
+            } catch (e) {
+              showToast('Mikrofonga ruxsat berilmadi', 'error');
+            }
+          };
+        }
+
+        if (cancelVoice) {
+          cancelVoice.onclick = () => {
+            if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+              mediaRecorder.onstop = () => {};
+              mediaRecorder.stop();
+            }
+            stopRecordingCleanup();
+          };
+        }
+
+        if (sendVoice) {
+          sendVoice.onclick = () => {
+            if (!mediaRecorder || mediaRecorder.state === 'inactive') return;
+            mediaRecorder.onstop = () => {
+              const blob = new Blob(audioChunks, { type: 'audio/webm' });
+              const reader = new FileReader();
+              reader.onload = () => {
+                pendingAttachment = {
+                  name: 'ovozli_xabar.webm',
+                  size: blob.size,
+                  mime: 'audio/webm',
+                  kind: 'audio',
+                  dataUrl: reader.result
+                };
+                sendMessage();
+              };
+              reader.readAsDataURL(blob);
+            };
+            mediaRecorder.stop();
+            stopRecordingCleanup();
+          };
+        }
+      }
+
+      function openAiModModal() {
+        const root = document.getElementById('modal-root');
+        const logs = state.aiLogs || [];
+        root.innerHTML = `
+          <div class="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+            <div class="w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-2xl space-y-4 max-h-[88vh] flex flex-col">
+              <div class="flex items-center justify-between">
+                <div>
+                  <h3 class="font-bold text-base">🛡️ AI Tekshiruvi Boshqaruvi</h3>
+                  <p class="text-xs text-slate-500 dark:text-slate-400">Yomon so‘zlar va haqoratli ma’nolarni avtomatik aniqlash va o‘chirish</p>
+                </div>
+                <button id="ai-close-x" class="text-slate-400 hover:text-slate-200 font-bold">✕</button>
+              </div>
+
+              <div class="flex items-center justify-between p-3 rounded-xl bg-slate-100 dark:bg-slate-800/80">
+                <div>
+                  <div class="text-sm font-semibold">Avtomatik AI Tekshiruvi</div>
+                  <div class="text-xs text-slate-500 dark:text-slate-400">O‘zbek, rus va ingliz tillarida ma’no va haqoratni tekshiradi</div>
+                </div>
+                <button id="ai-toggle-btn" class="px-3.5 py-1.5 rounded-xl text-xs font-bold ${state.aiModerationEnabled ? 'bg-emerald-600 text-white' : 'bg-slate-600 text-slate-200'}">
+                  ${state.aiModerationEnabled ? 'Yoqilgan' : 'O‘chirilgan'}
+                </button>
+              </div>
+
+              <form id="ai-key-form" class="space-y-2">
+                <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400">Gemini API Kaliti (ixtiyoriy — chuqur ma’no tahlili uchun)</label>
+                <div class="flex gap-2">
+                  <input id="ai-key-input" type="password" value="${escapeHtml(state.geminiApiKey || '')}" placeholder="AIza..."
+                    class="flex-1 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                  <button type="submit" class="px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold">Saqlash</button>
+                </div>
+              </form>
+
+              <div class="space-y-2">
+                <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400">Tezkor AI Test (gap yozib tekshiring)</label>
+                <div class="flex gap-2">
+                  <input id="ai-test-input" type="text" placeholder="Matn kiriting..." class="flex-1 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                  <button id="ai-test-btn" type="button" class="px-3.5 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-xs font-semibold">Tekshirish</button>
+                </div>
+                <div id="ai-test-result" class="text-xs hidden p-2.5 rounded-xl"></div>
+              </div>
+
+              <div class="flex-1 overflow-y-auto space-y-2 border-t border-slate-200 dark:border-slate-800 pt-3">
+                <div class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">O‘chirilgan xabarlar jurnali (${logs.length})</div>
+                ${logs.length === 0 ? `<div class="text-xs text-slate-400 py-3 text-center">Hozircha bloklangan xabarlar yo‘q.</div>` : logs.slice(0, 20).map(l => `
+                  <div class="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-xs space-y-1">
+                    <div class="flex items-center justify-between">
+                      <span class="font-bold text-rose-400">${escapeHtml(l.senderName)} · ${escapeHtml(l.targetLabel || '')}</span>
+                      <span class="text-[10px] text-slate-400">${escapeHtml(l.time || '')}</span>
+                    </div>
+                    <div class="text-slate-300 italic">"${escapeHtml(l.text)}"</div>
+                    <div class="text-[11px] text-amber-400">${escapeHtml(l.category)}: ${escapeHtml(l.reason)}</div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+        `;
+        document.getElementById('ai-close-x').onclick = () => { root.innerHTML = ''; };
+        document.getElementById('ai-toggle-btn').onclick = async () => {
+          state.aiModerationEnabled = !state.aiModerationEnabled;
+          safeLSSet(STATE_KEY, state);
+          await apiPost('ai-config', { aiModerationEnabled: state.aiModerationEnabled });
+          renderHeaderOnly();
+          openAiModModal();
+        };
+        document.getElementById('ai-key-form').onsubmit = async (e) => {
+          e.preventDefault();
+          const k = document.getElementById('ai-key-input').value.trim();
+          state.geminiApiKey = k;
+          safeLSSet(GEMINI_KEY_STORAGE, k);
+          safeLSSet(STATE_KEY, state);
+          await apiPost('ai-config', { geminiApiKey: k });
+          showToast(k ? 'Gemini AI kaliti saqlandi' : 'Gemini AI kaliti olib tashlandi', 'success');
+        };
+        document.getElementById('ai-test-btn').onclick = async () => {
+          const val = document.getElementById('ai-test-input').value.trim();
+          const out = document.getElementById('ai-test-result');
+          if (!val) return;
+          let res = analyzeLocalSemantics(val);
+          if (!res.flagged && (state.geminiApiKey || safeLSGet(GEMINI_KEY_STORAGE, ''))) {
+            out.className = 'text-xs p-2.5 rounded-xl bg-slate-800 text-slate-300';
+            out.textContent = 'Gemini AI ma’no tahlili tekshirmoqda...';
+            res = await analyzeWithGeminiAI(val);
+          }
+          if (res.flagged) {
+            out.className = 'text-xs p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-400';
+            out.textContent = `🚫 O‘chiriladi — ${res.category}: ${res.reason}`;
+          } else {
+            out.className = 'text-xs p-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400';
+            out.textContent = '✅ Toza xabar — ruxsat beriladi';
+          }
+        };
+      }
+
+      function openDeviceApprovalModal(reqObj) {
+        const root = document.getElementById('modal-root');
+        root.innerHTML = `
+          <div class="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+            <div class="w-full max-w-sm bg-white dark:bg-slate-900 border-2 border-amber-500/60 rounded-2xl p-5 shadow-2xl space-y-4">
+              <div class="flex items-center gap-3">
+                <div class="w-11 h-11 rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center text-xl">🔐</div>
+                <div>
+                  <h3 class="font-bold text-base">Yangi qurilmadan kirish!</h3>
+                  <p class="text-xs text-slate-500 dark:text-slate-400">${escapeHtml(reqObj.deviceLabel || 'Boshqa qurilma')}</p>
+                </div>
+              </div>
+              <p class="text-sm font-medium">
+                Sizning akkauntingizga boshqa qurilmadan kirishga urinish bo‘ldi. <strong>Bu sizmisiz?</strong>
+              </p>
+              <div class="grid grid-cols-2 gap-2.5 pt-1">
+                <button id="approve-login-yes" class="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm transition">Yes</button>
+                <button id="approve-login-no" class="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-sm transition">No</button>
+              </div>
+            </div>
+          </div>
+        `;
+        document.getElementById('approve-login-yes').onclick = async () => {
+          root.innerHTML = '';
+          await apiPost('login-respond', { requestId: reqObj.id, userId: currentUser.id, decision: 'yes' });
+          showToast('Yangi qurilmadan kirishga ruxsat berildi (Yes)', 'success');
+        };
+        document.getElementById('approve-login-no').onclick = async () => {
+          root.innerHTML = '';
+          await apiPost('login-respond', { requestId: reqObj.id, userId: currentUser.id, decision: 'no' });
+          showToast('Boshqa qurilmadan kirish rad etildi (No)', 'error');
+        };
+      }
+
+      function openAdminAccountsModal() {
+        if (!currentUser || currentUser.role !== 'admin') return;
+        const root = document.getElementById('modal-root');
+        const students = USERS.filter(u => u.id !== 'u1');
+        root.innerHTML = `
+          <div class="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+            <div class="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-2xl space-y-4 max-h-[85vh] flex flex-col">
+              <div class="flex items-center justify-between">
+                <div>
+                  <h3 class="font-bold text-base">👥 Bolalar akkauntiga kirish</h3>
+                  <p class="text-xs text-slate-500 dark:text-slate-400">Admin parolsiz va tasdiqsiz istalgan o‘quvchi hisobiga kira oladi</p>
+                </div>
+                <button id="acc-close-x" class="text-slate-400 hover:text-slate-200 font-bold">✕</button>
+              </div>
+              <input id="acc-search-inp" type="text" placeholder="O‘quvchi ismini qidirish..." class="w-full px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              <div id="acc-list-wrap" class="flex-1 overflow-y-auto space-y-1.5 pr-1"></div>
+            </div>
+          </div>
+        `;
+        const renderList = (q = '') => {
+          const wrap = document.getElementById('acc-list-wrap');
+          const filtered = students.filter(u => !q || u.fullName.toLowerCase().includes(q) || u.login.toLowerCase().includes(q));
+          wrap.innerHTML = filtered.map(u => {
+            const isOnline = onlineIds.includes(u.id);
+            return `
+              <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700/60">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <span class="w-2.5 h-2.5 rounded-full ${isOnline ? 'bg-emerald-500' : 'bg-slate-400'}"></span>
+                  <div class="min-w-0">
+                    <div class="text-xs font-bold truncate">${escapeHtml(u.fullName)}</div>
+                    <div class="text-[10px] text-slate-400">Login: ${escapeHtml(u.login)}</div>
+                  </div>
+                </div>
+                <button data-impersonate-uid="${escapeHtml(u.id)}" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shrink-0">Kirish →</button>
+              </div>
+            `;
+          }).join('');
+          wrap.querySelectorAll('[data-impersonate-uid]').forEach(btn => {
+            btn.onclick = () => {
+              const uid = btn.getAttribute('data-impersonate-uid');
+              const target = USERS.find(u => u.id === uid);
+              if (!target) return;
+              currentUser = target;
+              impersonatingAdmin = true;
+              safeLSSet(IMPERSONATE_KEY, true);
+              safeLSSet(SESSION_KEY, currentUser);
+              root.innerHTML = '';
+              connectRealtime();
+              render();
+              showToast(`Admin sifatida ${target.fullName} akkauntiga kirdingiz`, 'success');
+            };
+          });
+        };
+        renderList();
+        document.getElementById('acc-close-x').onclick = () => { root.innerHTML = ''; };
+        document.getElementById('acc-search-inp').oninput = (e) => renderList(e.target.value.trim().toLowerCase());
+      }
+
+      function openNewRoomModal() {
+        const root = document.getElementById('modal-root');
+        root.innerHTML = `
+          <div class="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+            <div class="w-full max-w-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-2xl space-y-4">
+              <div class="flex items-center justify-between">
+                <h3 class="font-bold text-base">Yangi mavzu guruhi</h3>
+                <button id="close-modal-x" class="text-slate-400 hover:text-slate-200">✕</button>
+              </div>
+              <form id="new-room-form" class="space-y-3">
+                <input id="room-name-inp" type="text" placeholder="Masalan: #matematika" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" required />
+                <input id="room-desc-inp" type="text" placeholder="Qisqacha tavsif" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                <div class="flex justify-end gap-2 pt-1">
+                  <button type="button" id="cancel-modal-btn" class="px-4 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 text-sm font-medium">Bekor qilish</button>
+                  <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold">Yaratish</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        `;
+        const close = () => { root.innerHTML = ''; };
+        document.getElementById('close-modal-x').onclick = close;
+        document.getElementById('cancel-modal-btn').onclick = close;
+        document.getElementById('new-room-form').onsubmit = async (e) => {
+          e.preventDefault();
+          let name = document.getElementById('room-name-inp').value.trim();
+          if (!name) return;
+          if (!name.startsWith('#')) name = '#' + name;
+          const id = name.slice(1).toLowerCase().replace(/[^a-z0-9_]+/g, '_') || ('guruh_' + Date.now());
+          const desc = document.getElementById('room-desc-inp').value.trim() || 'Sinf guruhi';
+          if (state.rooms.some(r => r.id === id)) {
+            showToast('Bu nomli guruh allaqachon mavjud', 'error');
+            return;
+          }
+          const room = { id, name, desc, createdBy: currentUser.id, locked: false };
+          state.rooms.push(room);
+          state.roomMessages[id] = [];
+          safeLSSet(STATE_KEY, state);
+          activeTarget = { type: 'room', id };
+          close();
+          render();
+          await apiPost('create-room', { room });
+          showToast(`${name} guruhi yaratildi`, 'success');
+        };
+      }
+
+      function openConfirmModal(title, desc, onConfirm) {
+        const root = document.getElementById('modal-root');
+        root.innerHTML = `
+          <div class="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+            <div class="w-full max-w-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-2xl space-y-4">
+              <h3 class="font-bold text-base">${escapeHtml(title)}</h3>
+              <p class="text-sm text-slate-500 dark:text-slate-400">${escapeHtml(desc)}</p>
+              <div class="flex justify-end gap-2">
+                <button id="cancel-confirm" class="px-4 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 text-sm font-medium">Bekor qilish</button>
+                <button id="ok-confirm" class="px-4 py-2 rounded-xl bg-rose-600 text-white text-sm font-semibold">Tasdiqlash</button>
+              </div>
+            </div>
+          </div>
+        `;
+        const close = () => { root.innerHTML = ''; };
+        document.getElementById('cancel-confirm').onclick = close;
+        document.getElementById('ok-confirm').onclick = async () => {
+          close();
+          await onConfirm();
+        };
+      }
+
+      function openLightbox(src, name) {
+        const root = document.getElementById('modal-root');
+        root.innerHTML = `
+          <div id="lb-bg" class="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex flex-col items-center justify-center p-4">
+            <div class="flex items-center justify-between w-full max-w-4xl mb-3 text-white">
+              <span class="text-sm font-medium truncate">${escapeHtml(name || 'Rasm')}</span>
+              <div class="flex items-center gap-2">
+                <a href="${src}" download="${escapeHtml(name || 'rasm.png')}" class="px-3 py-1.5 rounded-xl bg-indigo-600 text-xs font-semibold">Yuklab olish</a>
+                <button id="lb-close" class="px-3 py-1.5 rounded-xl bg-slate-800 text-xs font-semibold">✕ Yopish</button>
+              </div>
+            </div>
+            <img src="${src}" class="max-h-[82vh] max-w-full rounded-2xl shadow-2xl object-contain" />
+          </div>
+        `;
+        document.getElementById('lb-close').onclick = () => { root.innerHTML = ''; };
+        document.getElementById('lb-bg').onclick = (e) => { if (e.target.id === 'lb-bg') root.innerHTML = ''; };
+      }
+
+      if (currentUser) {
+        syncFromServer();
+        connectRealtime();
+      }
+      render();
+    })();
+  </script>
+</body>
+</html>
